@@ -637,7 +637,7 @@ describe("what an agent sends", () => {
 
 describe("skills the agent reads", () => {
   it("are found by their front matter and read by name or by file", () => {
-    expect(skills().map((skill) => skill.name)).toEqual(["guide", "listening", "notebook", "planner"]);
+    expect(skills().map((skill) => skill.name)).toEqual(["guide", "listening", "notebook", "planner", "practice"]);
     expect(readSkillFile("notebook")).toContain("name: notebook");
     expect(readSkillFile("references/quizzes.md")).toContain("Wrong options that are tempting for a real reason");
     expect(readSkillFile("notebook/references/nothing.md")).toBeUndefined();

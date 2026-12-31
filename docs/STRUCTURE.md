@@ -32,7 +32,7 @@ Inside the engine the same rule holds for what Open Sourcebook makes:
 
 | What | Where it lives | How you add one |
 | --- | --- | --- |
-| **Shape** (video, flashcards, quiz, audio, guide) | `engine/src/engines/<shape>/` | Rare: a shape is a new way of holding a thing (watch, swipe, check, listen, keep), decided by the owner. Most new variety is a maker or a kind. The steps are below |
+| **Shape** (video, flashcards, quiz, audio, guide, practice) | `engine/src/engines/<shape>/` | Rare: a shape is a new way of holding a thing (watch, swipe, check, listen, keep), decided by the owner. Most new variety is a maker or a kind. The steps are below |
 | **Video maker** | `engine/src/engines/video/`, registered in `makers.ts` | One maker module and one registration |
 | **Kind of card** in flashcards | `engine/src/cards/kinds.ts` | One entry. The player draws a card from its sides, with nothing per kind |
 | **Kind of quiz question** | `engine/src/engines/quiz/kind/<name>.ts`, listed in `default-kinds.ts` (the registry and the first two kinds are in `kinds.ts`) | One file and one line in the list; on the web, one piece in `web/src/player/quiz/` with one entry in its `pieces.tsx`, and its grading as one entry in `quizGrade.ts` (both graders are tested on `kind-cases.json`) |

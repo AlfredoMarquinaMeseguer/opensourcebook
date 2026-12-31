@@ -5,6 +5,7 @@ import { findFormat } from "../design/formatLook";
 import { FlashcardsPlayer } from "./FlashcardsPlayer";
 import { GuidePlayer } from "./GuidePlayer";
 import type { PlayerProps } from "./players";
+import { PracticePlayer } from "./PracticePlayer";
 import { QuizPlayer } from "./QuizPlayer";
 import { VideoPlayer } from "./VideoPlayer";
 
@@ -17,6 +18,7 @@ const PLAYERS: Record<string, (props: PlayerProps) => ReactNode> = {
   audio: (props) => <AudioPlayer {...props} />,
   flashcards: (props) => <FlashcardsPlayer {...props} />,
   guide: (props) => <GuidePlayer {...props} />,
+  practice: (props) => <PracticePlayer {...props} />,
   quiz: (props) => <QuizPlayer {...props} />,
   video: (props) => <VideoPlayer {...props} />,
 };

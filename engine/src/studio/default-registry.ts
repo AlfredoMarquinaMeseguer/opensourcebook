@@ -1,10 +1,10 @@
 /**
- * The registry the worker uses: the five shapes Open Sourcebook makes (docs/DECISIONS.md
- * #33, and the rows that made audio the fourth and the guide the fifth), in
+ * The registry the worker uses: the six shapes Open Sourcebook makes (docs/DECISIONS.md
+ * #33, and the rows that made audio the fourth, the guide the fifth and practice the sixth), in
  * the order every list of them in the app shows: video, flashcards (was the
- * byte), quiz, audio and guide. This file is the one home of that order;
+ * byte), quiz, audio, guide and practice. This file is the one home of that order;
  * nothing else sorts the formats. Flashcards, quiz,
- * audio and guide are always registered; what they say before Start
+ * audio, guide and practice are always registered; what they say before Start
  * when no maker of theirs can make anything now is their makers' (#66), and
  * audio says it is not ready when nothing here can voice it.
  * Video is registered when a video maker is set up (#54, #69), and
@@ -15,6 +15,7 @@
 import { createAudioDefinition, type AudioDefinitionOptions } from "../engines/audio/definition";
 import { createGuideDefinition, type GuideDefinitionOptions } from "../engines/guide/definition";
 import { createFlashcardsDefinition, type FlashcardsDefinitionOptions } from "../engines/flashcards/definition";
+import { createPracticeDefinition, type PracticeDefinitionOptions } from "../engines/practice/definition";
 import { createQuizDefinition, type QuizDefinitionOptions } from "../engines/quiz/definition";
 import { createVideoDefinition, type VideoDefinitionOptions } from "../engines/video/definition";
 import { FormatRegistry } from "./registry";
@@ -29,6 +30,8 @@ export interface DefaultRegistryOptions {
   audio?: AudioDefinitionOptions;
   /** Its makers; without one it says why it cannot be made here. */
   guide?: GuideDefinitionOptions;
+  /** Its makers; without one it says why it cannot be made here. */
+  practice?: PracticeDefinitionOptions;
 }
 
 /**
@@ -48,6 +51,7 @@ export function createDefaultRegistry(options: DefaultRegistryOptions = {}): For
   registry.register(createFlashcardsDefinition(options.flashcards)).register(createQuizDefinition(options.quiz));
   registry.register(createAudioDefinition(options.audio));
   registry.register(createGuideDefinition(options.guide));
+  registry.register(createPracticeDefinition(options.practice));
   for (const descriptor of DECLARED_FORMATS) if (!registry.has(descriptor.id)) registry.declare(descriptor);
   return registry;
 }

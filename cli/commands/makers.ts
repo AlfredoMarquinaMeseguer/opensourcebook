@@ -51,7 +51,7 @@ const settingsOf = (f: Format) => (f.settings ?? []).map((s) => ({ key: s.key, l
 export const makers: Group = {
   thing: "maker",
   aliases: ["shape", "shapes"],
-  about: "the shapes Open Sourcebook makes (video, flashcards, quiz, audio, guide) and the makers behind them, ready or why not",
+  about: "the shapes Open Sourcebook makes (video, flashcards, quiz, audio, guide, practice) and the makers behind them, ready or why not",
   commands: [
     {
       thing: "maker",

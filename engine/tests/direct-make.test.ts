@@ -100,12 +100,12 @@ describe("commands come from the registry", () => {
     }
   });
 
-  it("lists the make commands in the owner's order of the shapes: video, flashcards, quiz, audio, guide", async () => {
+  it("lists the make commands in the owner's order of the shapes: video, flashcards, quiz, audio, guide, practice", async () => {
     const t = await setup();
     const { commands } = (await t.call("/v1/skills")).body;
     const made = commands.filter((c: { group: string }) => c.group === "make").map((c: { command: string }) => c.command);
     expect(made.length).toBeGreaterThan(1);
-    expect(made).toEqual(["video", "flashcards", "quiz", "audio", "guide"].filter((id) => made.includes(id)));
+    expect(made).toEqual(["video", "flashcards", "quiz", "audio", "guide", "practice"].filter((id) => made.includes(id)));
   });
 
   it("a new format becomes a command with nothing else changed", async () => {

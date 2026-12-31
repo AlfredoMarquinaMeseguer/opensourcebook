@@ -76,7 +76,7 @@ const videoFile = (output: Output): string | undefined => {
 export const items: Group = {
   thing: "item",
   aliases: ["items"],
-  about: "one thing in a plan (video, flashcards, quiz, audio, guide) and, once made, the thing itself",
+  about: "one thing in a plan (video, flashcards, quiz, audio, guide, practice) and, once made, the thing itself",
   commands: [
     {
       thing: "item",
@@ -187,7 +187,7 @@ export const items: Group = {
         PLAN_FLAG,
         { name: "title", value: "words", help: "its title" },
         { name: "brief", value: "words", help: "what the maker is told about it" },
-        { name: "type", value: "shape", help: "video, flashcards, quiz, audio or guide (\"opensourcebook maker list\" says which can be made now)" },
+        { name: "type", value: "shape", help: "video, flashcards, quiz, audio, guide or practice (\"opensourcebook maker list\" says which can be made now)" },
         { name: "set", value: "key=value", help: "a setting of its shape, like questions=5 or minutes=2", many: true },
         { name: "off", help: "keep it in the plan but do not make it" },
         { name: "on", help: "make it again" },

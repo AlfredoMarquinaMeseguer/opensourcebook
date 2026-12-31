@@ -26,6 +26,7 @@ import { createAgentQuizMaker } from "./engines/quiz/agent-maker";
 import { createAgentAudioMaker } from "./engines/audio/agent-maker";
 import { AudioVoiceClient } from "./engines/audio/voice-client";
 import { createAgentGuideMaker } from "./engines/guide/agent-maker";
+import { createAgentPracticeMaker } from "./engines/practice/inventory-maker";
 import { createDefaultSkills } from "./chat/default-skills";
 import { ChatService } from "./chat/service";
 import { createDefaultRegistry } from "./studio/default-registry";
@@ -108,7 +109,7 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
   });
   // Video makers (DECISIONS #54, #69); each is set up only when its own config is. With none, video is not made here.
   const makers = videoMakersFromEnv(env, fetchImpl, madeInFrom(repos, "video", () => registry.descriptor("video")), drawFasterFrom(repos));
-  // Flashcards, quizzes, audio and guides: the person's own agent, when it is connected.
+  // Flashcards, quizzes, audio, guides and practices: the person's own agent, when it is connected.
   const work = agentWorkFromEnv(env, fetchImpl);
   // Audio: written by the person's agent, voiced by the scenes service on this computer (the same service as videos).
   const scenes = scenesClientFromEnv(env, fetchImpl);
@@ -123,6 +124,8 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
     audio: { ...(voice ? { voice } : {}), ...(work && voice ? { makers: [createAgentAudioMaker({ work, voice, checksCites })] } : {}) },
     // A guide: written by the person's agent; nothing else to make, the page is drawn from it.
     guide: work ? { makers: [createAgentGuideMaker({ work, checksCites })] } : {},
+    // A practice: its concepts and links, found by the person's agent.
+    practice: work ? { makers: [createAgentPracticeMaker({ work, checksCites })] } : {},
   });
   const localFiles = localFilesFromEnv(env, fetchImpl);
   const sources = new SourceService({ repos, extractor, uploads, assets, ...(localFiles ? { localFiles } : {}) });
@@ -371,7 +374,7 @@ export function agentFromEnv(env: WorkerEnv, fetchImpl: FetchLike): AgentChat | 
 }
 
 /**
- * The person's own agent for quick makers (flashcards, quizzes, audio, guides),
+ * The person's own agent for quick makers (flashcards, quizzes, audio, guides, practices),
  * through the same connector as the chat's (CHAT_AGENT_URL and CHAT_AGENT_TOKEN;
  * local only). These stay on the fast chat default unless ITEM_AGENT_MODEL or
  * ITEM_AGENT_EFFORT overrides them, separate from long video turns.

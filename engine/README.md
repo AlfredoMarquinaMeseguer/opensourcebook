@@ -62,7 +62,7 @@ phone are built against. The table below lists the routes that came before it.
 |---|---|
 | `GET /health` | `{ "ok": true }` |
 | `GET /v1/assets/:id` | Harvested media. Public, content-addressed, cached for a year. |
-| `GET /v1/formats` | Every format's descriptor, in registration order (video, flashcards, quiz, audio, guide): `200 { formats: [{ id, label, colorSlot, icon, aliases?, settings, defaults, ready }] }`. `ready` is true when an engine can make it now. Clients draw badges, icons and settings forms from this. |
+| `GET /v1/formats` | Every format's descriptor, in registration order (video, flashcards, quiz, audio, guide, practice): `200 { formats: [{ id, label, colorSlot, icon, aliases?, settings, defaults, ready }] }`. `ready` is true when an engine can make it now. Clients draw badges, icons and settings forms from this. |
 | `GET /v1/edge-kinds` | The kinds of link between plan items the plan runner reads, in words: `200 { edgeKinds: [{ id, label, about }] }` (engine/docs/api.md, "Formats"). |
 | `POST /v1/uploads` | Raw body, a supported `content-type` (with none, or `application/octet-stream`, the type the `x-upload-filename` ending says), optional `x-upload-filename`, at most 25 MB. `201 { upload: { id, contentType, filename?, byteLength, uploadedAt } }`; `415 unsupported_media_type` and `413 upload_too_large` start their message with the file's name. |
 | `GET /v1/uploads/types` | What `POST /v1/uploads` takes: `200 { maxBytes, types: [{ contentType, extensions, group }] }`, from the one list it checks (`src/uploads.ts`). `image/*` stands for every type under `image/`. |

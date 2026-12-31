@@ -12,8 +12,8 @@ The routes that existed before this file (`/v1/formats`, `/v1/sources`,
 
 ## Formats (Nov 12, 2026)
 
-Open Sourcebook makes five shapes (`docs/DECISIONS.md` #33, and the rows that added audio and the guide): `GET /v1/formats` serves
-`video`, `flashcards`, `quiz`, `audio` and `guide`, in that order, whether or not video
+Open Sourcebook makes six shapes (`docs/DECISIONS.md` #33, and the rows that added audio, the guide and practice): `GET /v1/formats` serves
+`video`, `flashcards`, `quiz`, `audio`, `guide` and `practice`, in that order, whether or not video
 has a maker. The order is the registry's (`engine/src/studio/default-registry.ts`), the one
 home of it; every list of the shapes (the chat's `/` commands in `GET /v1/skills`, Settings,
 the Studio) follows it, and nothing sorts them elsewhere. `flashcards` and `quiz` are always `ready: true`.
@@ -1071,8 +1071,9 @@ record of spend. A project with a running plan or a reply being written is
   made from a plan item, where the engine keeps no tick.
 - `PUT /v1/outputs/:id/payload` (Nov 20, 2026) keeps a made thing as the
   person changed it by hand, for a format that takes it (`FormatDefinition.edit`;
-  the guide, `guide.md`, "Changing it by hand"). The body is the whole thing
-  as they now have it; the format lays it over what it keeps, writes the
+  the guide, `guide.md`, and practice, `practice.md`, "Changing it by hand").
+  The body is the whole thing as they now have it, or for practice only what
+  was turned off or on; the format lays it over what it keeps, writes the
   output's `citations` and `title` again, and answers `400 invalid_edit`
   with every problem in plain sentences when it cannot. A format that is not
   changed by hand answers `409 not_editable`.
@@ -2001,7 +2002,7 @@ person's choice per shape. The agent fields live in one place
 
 **Fields.** A format whose maker runs the person's agent declares one
 `kind: "agent"` field with `role: "make"` (`key: "agent"`, `effortKey:
-"effort"`); flashcards, quiz, audio and guide declare it with `turnKind:
+"effort"`); flashcards, quiz, audio, guide and practice declare it with `turnKind:
 "chat"`, video with `"work"`. Where a format has a maker choice with a
 maker that does not run the agent, the field carries `showWhen` on it. A
 format that has a review turn also declares

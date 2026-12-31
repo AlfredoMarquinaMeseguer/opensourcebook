@@ -1,0 +1,37 @@
+/* A practice on the player's screen (stage.css): the concepts under their topics and the links between them. */
+.prc-stage .pstage-in { width: min(100%, 760px); }
+.prc-page { padding: var(--space-24); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); color: var(--text); }
+.prc-page h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 750; overflow-wrap: anywhere; }
+.prc-page h3 { margin: 0 0 var(--space-8); color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.prc-page h4 { margin: var(--space-12) 0 var(--space-4); font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 700; }
+.prc-group ul:not(.pcitenotes), .prc-links { margin: 0; padding: 0; list-style: none; }
+.prc-quiet { margin: var(--space-4) 0 0; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.prc-problem { margin: var(--space-12) 0 0; color: var(--danger); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+
+.prc-tabs { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: var(--space-20) 0 0; }
+.prc-tabs button { padding: 6px 14px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font: inherit; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 650; cursor: pointer; }
+.prc-tabs button[aria-selected="true"] { background: var(--primarySoft); color: var(--primaryText); }
+
+.prc-group { margin: var(--space-24) 0 0; }
+.prc-concept { border-top: 1px solid var(--border); }
+.prc-row { display: flex; align-items: flex-start; gap: var(--space-12); }
+.prc-row > :first-child { flex: 1; min-width: 0; }
+.prc-row .obtn { flex: none; padding: 4px 12px; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 650; }
+.prc-row p { margin: 0; overflow-wrap: anywhere; }
+.prc-row small { margin-left: var(--space-8); color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 650; }
+.prc-concept > .prc-row { padding: var(--space-12) 0; }
+.prc-open { display: flex; align-items: flex-start; gap: var(--space-8); padding: 0; border: 0; border-radius: var(--r-8); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.prc-open > span { min-width: 0; overflow-wrap: anywhere; }
+.prc-open .ico { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--mutedText); }
+.prc-open:focus-visible, .prc-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.prc-detail { display: block; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.prc-more { padding: 0 0 var(--space-16) var(--space-24); }
+
+.prc-links { display: flex; flex-direction: column; gap: var(--space-12); }
+.prc-page [role="tabpanel"] > .prc-quiet, .prc-page [role="tabpanel"] > .prc-links { margin-top: var(--space-16); }
+.prc-link { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--r-12); }
+.prc-reason { margin: var(--space-4) 0 var(--space-8); color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+/* Off: still readable, plainly set back. Only a concept that is off is struck out, not the ones a link names. */
+.prc-concept.off .prc-open b { color: var(--mutedText); text-decoration: line-through; }
+.prc-link.off { border-style: dashed; }
+.prc-link.off .prc-row p { color: var(--mutedText); }

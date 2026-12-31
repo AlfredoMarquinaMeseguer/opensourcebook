@@ -29,13 +29,14 @@ describe("GET /v1/formats", () => {
     const response = await handleRequest(authed("/v1/formats"), engine.deps);
     expect(response.status).toBe(200);
     const { formats } = (await response.json()) as { formats: Array<Record<string, unknown>> };
-    // The owner's order, everywhere the app lists the shapes: video, flashcards, quiz, audio, guide.
+    // The owner's order, everywhere the app lists the shapes: video, flashcards, quiz, audio, guide, practice.
     expect(formats.map((format) => [format.id, format.ready])).toEqual([
       ["video", false],
       ["flashcards", true],
       ["quiz", true],
       ["audio", false],
       ["guide", false],
+      ["practice", false],
     ]);
     expect(formats[3]!.problem).toEqual(expect.any(String));
     expect(formats[0]).toMatchObject({ id: "video", label: "video", settings: [], defaults: {} });
@@ -62,7 +63,7 @@ describe("GET /v1/formats", () => {
 
   it("keeps the same order when video has a maker", async () => {
     const formats = await servedFormats(createDefaultRegistry({ video: videoMade }));
-    expect(formats.map((format) => format.id)).toEqual(["video", "flashcards", "quiz", "audio", "guide"]);
+    expect(formats.map((format) => format.id)).toEqual(["video", "flashcards", "quiz", "audio", "guide", "practice"]);
   });
 
   it("gives every format a few plain words on what it is, for a person meeting the word", async () => {

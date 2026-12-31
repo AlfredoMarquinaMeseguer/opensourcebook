@@ -681,6 +681,7 @@ describe("default registry", () => {
       ["quiz", true],
       ["audio", false],
       ["guide", false],
+      ["practice", false],
     ]);
     expect(registry.views().find((view) => view.id === "audio")?.problem).toMatch(/scene maker/);
     expect(registry.views().find((view) => view.id === "guide")?.problem).toMatch(/your own agent/);

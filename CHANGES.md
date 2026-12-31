@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-31
 
+- A new thing to make, practice: your agent lists every concept your sources teach and how they connect, each with its cite. You can turn off a concept you do not need and reject a link that is wrong. It does not ask questions yet.
 - Your agent has a calculator when it writes a quiz: it can work numbers out instead of guessing them, and a question that comes with its calculation is turned back when the answer does not match.
 
 ## 2026-12-08
