@@ -265,6 +265,31 @@ test("a worked question: one box a step with its unit and form, equivalent answe
   expect(document.querySelector(".fb2")?.textContent).toBe("1 of 2 steps right. The step you were shown doesn't count; the others do. Multiply first.");
 });
 
+test("a worked step's hint is covered until it is pressed, on its own for each step, and looking costs nothing", async () => {
+  const steps = [
+    { prompt: "The area?", input: "entries", values: ["12"], hint: "Multiply the two sides" },
+    { prompt: "Half of it?", input: "entries", values: ["6"], hint: "Divide by two" },
+  ];
+  renderApp("/outputs/o1", { ...routes(), "GET /v1/outputs/:id": { output: oneQuestion({ kind: "worked", steps }) } });
+  const card = await screen.findByLabelText("Question 1 of 1");
+  // Covered, a screen reader hears what the button does and not the hint itself.
+  const hint = within(card).getByRole("button", { name: "Show the hint" });
+  expect(hint).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(hint);
+  expect(within(card).getByRole("button", { name: "Hint: Multiply the two sides" })).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(hint);
+  expect(within(card).getByRole("button", { name: "Show the hint" })).toBeInTheDocument();
+  await userEvent.click(hint);
+  // The step is still open, and answering it counts in full.
+  await userEvent.type(within(card).getByLabelText("Step 1 answer"), "12");
+  await userEvent.click(within(card).getByRole("button", { name: "Check" }));
+  expect(within(card).getByText("Right.")).toBeInTheDocument();
+  expect(within(card).getByRole("button", { name: "Show the hint" })).toHaveAttribute("aria-expanded", "false");
+  await userEvent.type(within(card).getByLabelText("Step 2 answer"), "6");
+  await userEvent.click(within(card).getByRole("button", { name: "Check" }));
+  expect(document.querySelector(".fb2")?.textContent).toContain("Because the source says so.");
+});
+
 test("a link to something that is not there says so calmly, with a way home", async () => {
   renderApp("/outputs/gone", {});
   expect(await screen.findByText("Can't find this item")).toBeInTheDocument();

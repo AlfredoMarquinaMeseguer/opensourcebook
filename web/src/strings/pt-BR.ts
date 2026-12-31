@@ -2579,6 +2579,7 @@ export const ptBR: Translation = {
     notQuiteAnswer: "Quase lá. A resposta: ",
     fullStop: ".",
     hint: "Dica: {hint}",
+    showHint: "Mostrar a dica",
     showStep: "Mostrar este passo (ele não vai contar)",
     shownOne: "Exibido, então este não conta.",
     shownCostOne: " O passo exibido não conta; os outros contam.",

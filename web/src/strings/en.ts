@@ -2577,6 +2577,7 @@ export const en = {
     notQuiteAnswer: "Not quite. The answer: ",
     fullStop: ".",
     hint: "Hint: {hint}",
+    showHint: "Show the hint",
     showStep: "Show this step (it won't count)",
     shownOne: "Shown, so this one doesn't count.",
     shownCostOne: " The step you were shown doesn't count; the others do.",

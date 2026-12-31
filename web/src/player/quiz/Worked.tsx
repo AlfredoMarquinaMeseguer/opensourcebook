@@ -12,6 +12,20 @@ function answerText(s: EntryStep): string {
 }
 
 /**
+ * A step's hint, its words covered until the person asks for them: a hint can
+ * name the very rule the step is about. Looking costs nothing, and pressing it
+ * again covers it.
+ */
+function Hint({ words }: { words: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button type="button" className="d qhint" aria-expanded={open} aria-label={open ? undefined : t("quizPieces.showHint")} onClick={() => setOpen(!open)}>
+      {t("quizPieces.hint", { hint: "" }).trim()} <span className={open ? undefined : "covered"}>{words}</span>
+    </button>
+  );
+}
+
+/**
  * A worked problem: each step is checked before the next opens; a hint or a
  * reveal is there when stuck. A typed step is one box, with its unit beside
  * it and the shape its answer takes under it. Showing a step costs that step,
@@ -98,7 +112,7 @@ export function Worked({ q, response, reveal, onAnswer: onChange }: PieceProps) 
             )}
             {!done && (
               <span className="qhelp">
-                {s.hint && <small className="d">{t("quizPieces.hint", { hint: s.hint })}</small>}
+                {s.hint && <Hint words={s.hint} />}
                 <button className="link small" type="button" onClick={() => check(i, s.input === "choice" ? -1 : boxes.map(() => ""), true)}>
                   {t("quizPieces.showStep")}
                 </button>

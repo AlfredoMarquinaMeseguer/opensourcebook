@@ -2578,6 +2578,7 @@ export const fr: Translation = {
     notQuiteAnswer: "Pas tout à fait. La réponse : ",
     fullStop: ".",
     hint: "Indice : {hint}",
+    showHint: "Afficher l’indice",
     showStep: "Afficher cette étape (elle ne comptera pas)",
     shownOne: "Affichée, donc celle-ci ne compte pas.",
     shownCostOne: " L’étape qu’on vous a montrée ne compte pas ; les autres comptent.",

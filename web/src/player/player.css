@@ -205,8 +205,12 @@ kbd { display: inline-block; padding: 0 var(--space-4); border: 1px solid var(--
 .qbox .unit { color: var(--mutedText); font-weight: 600; }
 .qsteps li.shown::marker { color: var(--mutedText); }
 .qsteps li > small.d { display: block; margin-top: var(--space-4); }
-.qhelp { display: flex; gap: var(--space-12); align-items: baseline; justify-content: space-between; margin-top: var(--space-8); }
+.qhelp { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); align-items: baseline; justify-content: space-between; margin-top: var(--space-8); }
 .qhelp .link { flex: none; white-space: nowrap; }
+/* A step's hint: its words are covered, at their own size, until it is pressed. */
+.qhint { flex: 1 1 220px; min-width: 0; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.qhint .covered { border-radius: var(--r-4); background: var(--mutedText); color: transparent; user-select: none; -webkit-user-select: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.qhint:hover .covered { opacity: 0.8; }
 /* quiz kinds beyond choice and worked: put in order, match pairs, label a picture, a line on a graph, fill in the working */
 .qkind { display: flex; flex-direction: column; gap: var(--space-12); align-items: stretch; }
 .qkind > .btn { align-self: flex-start; }
