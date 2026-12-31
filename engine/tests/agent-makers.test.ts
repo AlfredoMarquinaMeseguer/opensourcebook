@@ -471,6 +471,25 @@ describe("a quiz made by the person's agent", () => {
     expect(progress.map((update) => update.step)).toContain("Writing question 2 of 2");
   });
 
+  it("can work numbers out, and a calculated answer that is not what its expression comes to is refused, then fixed", async () => {
+    const answers: Record<string, string> = {};
+    const sum = { ...choice, prompt: "Two bodies at 20 and 50 degrees: how far apart are they?", options: ["30", "70", "25"], expression: "50 - 20" };
+    const connector = new FakeConnector(async (agent: FakeAgent) => {
+      answers.computed = (await agent.call("compute", { expressions: ["50 - 20"] })).text;
+      answers.wrong = (await agent.call("write_question", { ...sum, answer: 1 })).text;
+      answers.right = (await agent.call("write_question", sum)).text;
+      await agent.call("finish_quiz", { title: "Heat" });
+      return { ok: true };
+    });
+    const definition = createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(connector) })] });
+    const result = await runEngine(definition, context(quizSettings({ kinds: ["choice"] }), { type: "quiz" }).ctx);
+    expect(answers.computed).toBe("50 - 20 = 30");
+    expect(answers.wrong).toContain('expression: "50 - 20" comes to 30, and the answer given is "70"');
+    expect(answers.right).toContain("Kept as q1");
+    expect(result.report.valid).toBe(true);
+    expect((result.output.payload as QuizPayload).questions[0]!.expression).toBe("50 - 20");
+  });
+
   it("is told the time allowed and the real paper's format, and the quiz keeps its time limit", async () => {
     const connector = new FakeConnector(async (agent: FakeAgent) => {
       await agent.call("plan_quiz", { title: "How heat moves", questions: 1 });

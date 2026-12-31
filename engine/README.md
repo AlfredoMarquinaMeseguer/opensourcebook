@@ -358,7 +358,9 @@ pass mark and when feedback shows.
   `feedback.incorrect` and `cites` (passage id, source, chunk id when the
   source has stored chunks, character-range locator, and a quote). A kind
   adds its own fields: `choice` has `options` and `answer`; `worked` has
-  `steps`, each typed values or a pick between options. Kinds live in a
+  `steps`, each typed values or a pick between options. A calculated answer
+  can also carry the `expression` it comes from (`expressions`, one per gap,
+  in `complete`), for checking only: no player shows it. Kinds live in a
   `QuestionKindRegistry` (`kinds.ts`); a new kind is one entry there, with
   its own `label` and one-line `description`, and the descriptor's
   "Question kinds" setting (a `choices` field) offers it from there.
@@ -659,10 +661,13 @@ for that item (`src/chat/agent/work.ts`, `work-tools.ts`): it reads the
 sources (outline, search, read by label) and writes the flashcards card by card or
 the quiz question by question. Every check the shape has is the writing
 tool's answer: a quote not word for word in its passage, a card that does not
-fit a screen, a block or a question kind the item does not take, are refused
+fit a screen, a block or a question kind the item does not take, a quiz answer
+that is not what its expression comes to, are refused
 with what is wrong, and nothing is kept until it is right. The kinds of block
 come from `src/cards/shapes.ts` and the kinds of question from
 `src/engines/quiz/kinds.ts`, so the tools describe whatever is registered.
+The quiz writer also has `compute` (`src/engines/compute.ts`), which works out
+maths expressions in code; nothing but numbers and listed functions runs in it.
 What makes good flashcards or a good quiz is a skill the agent reads
 (`skills/notebook/`, bundled as text by wrangler's rule for `.md`). Each
 piece is kept on the job as it is written, so a retry carries on from it;

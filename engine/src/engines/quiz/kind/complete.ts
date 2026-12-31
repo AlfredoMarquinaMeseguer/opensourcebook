@@ -7,9 +7,10 @@
  * written `[[answer]]` or `[[answer|another accepted answer]]`. Response:
  * `{ "gaps": ["...", ...] }`, what was typed into each gap in reading order.
  * A gap compares the way a typed step does (`sameAnswer`), and each gap
- * typed rightly earns its share.
+ * typed rightly earns its share. `expressions`, when given, holds what each
+ * gap's number is calculated from, in the same order, "" where there is none.
  */
-import { isRecord, sameAnswer, texts, type KindIssue, type QuestionKind } from "../kinds";
+import { EXPRESSION_ABOUT, expressionIssues, isRecord, sameAnswer, text as textOf, texts, type KindIssue, type QuestionKind } from "../kinds";
 import type { QuizQuestion } from "../schema";
 
 const MIN_LINES = 2;
@@ -63,10 +64,13 @@ export const completeKind: QuestionKind = {
       maxItems: MAX_LINES,
       description: "The working in order, one line each; a part to type in is written [[answer]] or [[answer|another accepted answer]].",
     },
+    expressions: { type: "array", items: { type: "string" }, maxItems: MAX_GAPS, description: `One entry per gap, in reading order, "" for a gap that is not a calculated number. ${EXPRESSION_ABOUT}` },
   },
-  guidance: `"kind":"complete", "lines":["...","..."] (${MIN_LINES} to ${MAX_LINES} lines of working in order, plain text; $...$ for inline maths is fine but a gap is never inside it). Leave 1 to ${MAX_GAPS} short parts as gaps, written [[answer]] or [[answer|another accepted answer]]: a number, a word, a short term, each one the person can work out from the lines before it. Equivalent forms of a number (52.5 and 52.50, 1/4 and 0.25, a unit typed or left off) are accepted on their own, so never list them. Use new numbers or a new case, not the passage's own worked example word for word.`,
+  guidance: `"kind":"complete", "lines":["...","..."] (${MIN_LINES} to ${MAX_LINES} lines of working in order, plain text; $...$ for inline maths is fine but a gap is never inside it). Leave 1 to ${MAX_GAPS} short parts as gaps, written [[answer]] or [[answer|another accepted answer]]: a number, a word, a short term, each one the person can work out from the lines before it. Equivalent forms of a number (52.5 and 52.50, 1/4 and 0.25, a unit typed or left off) are accepted on their own, so never list them. When gaps are calculated numbers, "expressions":["...",""] says what each comes from, one entry per gap in reading order and "" for a gap that is not one; each is worked out, and its gap must equal it. Use new numbers or a new case, not the passage's own worked example word for word.`,
   normalize(raw) {
-    return { lines: texts(raw.lines) };
+    // An empty entry keeps its place: it says that gap is not a calculated number.
+    const expressions = Array.isArray(raw.expressions) ? raw.expressions.map((entry) => textOf(entry) ?? "") : [];
+    return { lines: texts(raw.lines), ...(expressions.some(Boolean) ? { expressions } : {}) };
   },
   check(question) {
     const list = question.lines;
@@ -81,6 +85,11 @@ export const completeKind: QuestionKind = {
     });
     const count = gapsOf(question).length;
     if (issues.length === 0 && (count < 1 || count > MAX_GAPS)) issues.push({ path: ".lines", code: "gaps", message: `leave 1 to ${MAX_GAPS} gaps, each [[answer]]; it has ${count}` });
+    if (issues.length === 0 && Array.isArray(question.expressions)) {
+      const { expressions } = question;
+      if (expressions.length !== count) issues.push({ path: ".expressions", code: "count", message: `give one entry per gap, "" for a gap that is not a calculated number: there are ${count} gaps and ${expressions.length} entries` });
+      else gapsOf(question).forEach((answers, at) => issues.push(...expressionIssues(expressions[at], answers[0]!, `.expressions[${at}]`)));
+    }
     return issues;
   },
   describeAnswer(question) {

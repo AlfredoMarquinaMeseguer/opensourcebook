@@ -4,6 +4,10 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 The lines are kept under the day they landed and are never reordered, because an update compares them. Each version's notes, grouped and in short, are in [`docs/RELEASES.md`](docs/RELEASES.md): **0.3.0** (2026-12-01) is everything from 2026-12-01 down to the 0.2.0 lines of 2026-11-28.
 
+## 2026-12-31
+
+- Your agent has a calculator when it writes a quiz: it can work numbers out instead of guessing them, and a question that comes with its calculation is turned back when the answer does not match.
+
 ## 2026-12-08
 
 - An update that was cut off part way is finished by the next update or the next start, Update and restart says when an update failed, and a full disk ends with one plain line.

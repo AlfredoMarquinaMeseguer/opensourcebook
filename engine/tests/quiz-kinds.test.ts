@@ -170,3 +170,53 @@ describe("kinds about a picture", () => {
     expect(picturesNote([])).toBeUndefined();
   });
 });
+
+describe("an answer that carries the expression it comes from", () => {
+  const step = (fields: Record<string, unknown>) => written("worked", { steps: [{ prompt: "Work it out.", input: "entries", ...fields }] });
+  const choice = (options: string[], expression?: string) => written("choice", { options, answer: 0, ...(expression ? { expression } : {}) });
+  const said = (question: QuizQuestion) => kind(question.kind).check(question).map((issue) => `${issue.path}: ${issue.message}`).join("\n");
+
+  it("keeps a typed step whose answer is what the expression comes to, and refuses one that is not", () => {
+    expect(codes(step({ values: ["24"], unit: "J", expression: "3 * 4^2 / 2" }))).toEqual([]);
+    expect(codes(step({ values: ["1/4"], expression: "0.5^2" }))).toEqual([]);
+    expect(said(step({ values: ["48"], expression: "3 * 4^2 / 2" }))).toMatch(/^\.steps\[0\]\.expression: .*comes to 24, and the answer given is "48"/);
+    expect((step({ values: ["24"], expression: "3 * 8" }).steps as Array<Record<string, unknown>>)[0]!.expression).toBe("3 * 8");
+  });
+
+  it("takes a rounded answer only when the expression rounds it", () => {
+    expect(said(step({ values: ["3.33"], expression: "10 / 3" }))).toContain("round in the expression too");
+    expect(codes(step({ values: ["3.33"], expression: "round(10 / 3, 2)" }))).toEqual([]);
+  });
+
+  it("tells very small numbers apart", () => {
+    expect(codes(step({ values: ["3.2e-19"], expression: "1.6e-19 * 2" }))).toEqual([]);
+    expect(codes(step({ values: ["1.6e-19"], expression: "1.6e-19 * 2" }))).toEqual(["expression"]);
+  });
+
+  it("refuses an answer grading would read as another number, one that is no number, and an expression that does not work", () => {
+    expect(said(step({ values: ["1,000"], expression: "10^3" }))).toContain("without grouping its digits, as 1000");
+    expect(said(step({ values: ["a quarter"], expression: "1 / 4" }))).toContain("not a plain number");
+    expect(said(step({ values: ["4"], expression: "2 * x" }))).toContain('"x" is not a number');
+    expect(said(step({ values: ["4"], expression: "[2, 4]" }))).toContain("comes to a list");
+  });
+
+  it("checks the right option, wherever it ends up, and that no other is the same number", () => {
+    expect(codes(choice(["24 J", "48 J", "12 J"], "3 * 4^2 / 2"))).toEqual([]);
+    expect(codes(choice(["$0.5$", "$2$"], "1 / 2"))).toEqual([]);
+    expect(codes(choice(["48 J", "24 J"], "3 * 4^2 / 2"))).toEqual(["expression"]);
+    expect(codes(choice(["0.5", "1/2", "2"], "1 / 2"))).toEqual(["equal_option"]);
+    expect(codes(written("worked", { steps: [{ prompt: "Which?", input: "choice", options: ["3", "4"], answer: 0, expression: "2 + 2" }] }))).toEqual(["expression"]);
+  });
+
+  it("leaves equal numbers alone when the question gives no expression, since their form can be the point", () => {
+    expect(codes(choice(["3/4", "6/8"]))).toEqual([]);
+  });
+
+  it("checks each gap against its own expression, and an empty one says the gap is not calculated", () => {
+    const lines = ["Doubling 6 gives [[12]].", "That is [[even]].", "Half of it is [[6]]."];
+    expect(codes(written("complete", { lines, expressions: ["2 * 6", "", "12 / 2"] }))).toEqual([]);
+    expect(said(written("complete", { lines, expressions: ["2 * 6", "", "12 / 3"] }))).toMatch(/^\.expressions\[2\]: .*comes to 4/);
+    expect(codes(written("complete", { lines, expressions: ["2 * 6", "12 / 2"] }))).toEqual(["count"]);
+    expect(written("complete", { lines, expressions: ["", "", ""] }).expressions).toBeUndefined();
+  });
+});

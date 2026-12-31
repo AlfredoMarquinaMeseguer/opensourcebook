@@ -47,6 +47,7 @@ Licences as published by each package when this page was written.
 | engine | `@cloudflare/puppeteer` | Apache-2.0 | Reading pages |
 | engine | `@mozilla/readability` | Apache-2.0 | Reading pages |
 | engine | `linkedom` | ISC | Reading pages |
+| engine | `mathjs` | Apache-2.0 | Working out the numbers in a quiz |
 | engine | `unpdf` | MIT | Reading PDFs |
 | web | `react`, `react-dom`, `react-router` | MIT | The app |
 | web | `katex` | MIT | Maths on screen |

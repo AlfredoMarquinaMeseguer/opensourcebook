@@ -14,6 +14,7 @@
  * The others are one file each in `kind/`, and default-kinds.ts lists them.
  */
 import type { SettingOption } from "../../studio/types";
+import { computedText, evaluate } from "../compute";
 import type { QuizQuestion } from "./schema";
 
 export interface KindIssue {
@@ -209,6 +210,65 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** How the writer is told about an answer's expression, in each kind that takes one. */
+export const EXPRESSION_ABOUT =
+  "Optional, for an answer that is a calculated number: the expression it comes from, as the compute tool takes it. It is worked out when the question is sent, and the answer must equal it.";
+
+/** Whether two numbers are the same one, whatever their size, give or take a computer's own rounding. */
+const sameNumber = (a: number, b: number) => a === b || Math.abs(a - b) <= (a === 0 || b === 0 ? 1e-12 : 1e-9 * Math.max(Math.abs(a), Math.abs(b)));
+
+/** An expression's one number, or what is wrong with it. */
+function expressionValue(expression: string): { value: number } | { problem: string } {
+  const result = evaluate(expression);
+  if ("problem" in result) return { problem: `"${expression}" could not be worked out: ${result.problem}` };
+  return typeof result.value === "number" ? { value: result.value } : { problem: `"${expression}" comes to a list; the expression of an answer comes to one number` };
+}
+
+const mismatch = (expression: string, value: number, answer: string) =>
+  `"${expression}" comes to ${computedText(value)}, and the answer given is "${answer}". Correct whichever is wrong. For a rounded answer, round in the expression too, as in round(10 / 3, 2), and tell the person how far to round`;
+
+/**
+ * Whether a typed answer is what its expression comes to. The answer is read
+ * as grading reads it (`sameAnswer`), so an answer that passes is the number
+ * the person will be marked against.
+ */
+export function expressionIssues(expression: unknown, answer: string, at: string): KindIssue[] {
+  if (typeof expression !== "string" || !expression.trim()) return [];
+  const worked = expressionValue(expression);
+  if ("problem" in worked) return [{ path: at, code: "expression", message: worked.problem }];
+  const readings = quantity(normalizeAnswer(answer))?.readings;
+  if (!readings) return [{ path: at, code: "expression", message: `the answer "${answer}" is not a plain number, so no expression can be checked against it; leave the expression out, or give the answer as a number` }];
+  if (sameNumber(worked.value, readings[0]!)) return [];
+  if (readings.some((reading) => sameNumber(worked.value, reading))) return [{ path: at, code: "expression", message: `the answer "${answer}" can be read as two numbers; write it without grouping its digits, as ${computedText(worked.value)}` }];
+  return [{ path: at, code: "expression", message: mismatch(expression, worked.value, answer) }];
+}
+
+/** An option's number, also when it is written between $ signs; undefined when it is not a plain number. */
+function optionNumber(option: string): { readings: number[]; unit: string } | undefined {
+  const inner = /^\$([^$]+)\$$/.exec(option.trim())?.[1];
+  return quantity(normalizeAnswer(inner ?? option));
+}
+
+/**
+ * Whether the right option is what the expression comes to, and no other
+ * option is that number written another way. Only a question that gives its
+ * expression is asking for a number: without one, 3/4 and 6/8 can rightly be
+ * two options.
+ */
+function optionExpressionIssues(expression: unknown, options: string[], answer: number, at: string): KindIssue[] {
+  if (typeof expression !== "string" || !expression.trim()) return [];
+  const worked = expressionValue(expression);
+  if ("problem" in worked) return [{ path: `${at}.expression`, code: "expression", message: worked.problem }];
+  const right = optionNumber(options[answer]!);
+  if (!right) return [{ path: `${at}.expression`, code: "expression", message: `the right option "${options[answer]}" is not a plain number, so no expression can be checked against it; leave the expression out, or give the option as a number` }];
+  if (!right.readings.some((reading) => sameNumber(worked.value, reading))) return [{ path: `${at}.expression`, code: "expression", message: mismatch(expression, worked.value, options[answer]!) }];
+  return options.flatMap((option, position) => {
+    const other = position === answer ? undefined : optionNumber(option);
+    if (!other || (other.unit && right.unit && other.unit !== right.unit) || !other.readings.some((reading) => sameNumber(worked.value, reading))) return [];
+    return [{ path: `${at}.options[${position}]`, code: "equal_option", message: `"${option}" is the same number as the right option "${options[answer]}", so both are right; make it a different number` }];
+  });
+}
+
 function optionIssues(options: unknown, answer: unknown, at: string): KindIssue[] {
   const issues: KindIssue[] = [];
   if (!Array.isArray(options) || options.length < 2 || options.length > MAX_OPTIONS) {
@@ -293,16 +353,19 @@ export const choiceKind: QuestionKind = {
     options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: MAX_OPTIONS, description: "The options, all different." },
     answer: { type: "integer", minimum: 0, description: "The index of the one right option, from 0." },
     optionFeedback: { type: "array", items: { type: "string" }, description: "Optional: one line per option, in the same order, explaining what that option gets right or where it goes off. The player says right or wrong itself, so a line does not open with a verdict." },
+    expression: { type: "string", description: EXPRESSION_ABOUT },
   },
   guidance:
-    '"kind":"choice", "options":["...","..."] (2 to 8, all different, each plausible to someone who misread the passage), "answer":<index of the one right option, from 0>, "optionFeedback":["..."] (optional, one line per option explaining what it gets right or where it goes off; the player says right or wrong itself, so no line opens with a verdict). Exactly one option may be right; no "all of the above" or "none of the above". Make the options alike in length and detail, so the right one does not stand out by length. Any order is fine: the engine shuffles them.',
+    '"kind":"choice", "options":["...","..."] (2 to 8, all different, each plausible to someone who misread the passage), "answer":<index of the one right option, from 0>, "optionFeedback":["..."] (optional, one line per option explaining what it gets right or where it goes off; the player says right or wrong itself, so no line opens with a verdict). Exactly one option may be right; no "all of the above" or "none of the above". When the right option is a calculated number, "expression":"..." says what it comes from; it is worked out, and no other option may be the same number. Make the options alike in length and detail, so the right one does not stand out by length. Any order is fine: the engine shuffles them.',
   normalize(raw) {
     const options = texts(raw.options);
     const optionFeedback = texts(raw.optionFeedback);
+    const expression = text(raw.expression);
     return {
       options,
       answer: index(raw.answer) ?? -1,
       ...(optionFeedback.length === options.length && options.length > 0 ? { optionFeedback } : {}),
+      ...(expression ? { expression } : {}),
     };
   },
   check(question) {
@@ -316,6 +379,7 @@ export const choiceKind: QuestionKind = {
         issues.push({ path: `.options[${position}]`, code: "of_the_above", message: '"all/none of the above" options are not allowed' });
       }
     }
+    if (issues.length === 0) issues.push(...optionExpressionIssues(question.expression, question.options as string[], question.answer as number, ""));
     if (issues.length === 0 && standsOut(question.options as string[], question.answer as number)) {
       issues.push({
         path: ".options",
@@ -360,14 +424,15 @@ export const choiceKind: QuestionKind = {
 
 export type WorkedStep =
   | EntryStep
-  | { prompt: string; input: "choice"; options: string[]; answer: number; hint?: string };
+  | { prompt: string; input: "choice"; options: string[]; answer: number; expression?: string; hint?: string };
 
 /**
  * A step answered by typing. Written today with one value (one box); an older
  * quiz may have several boxes in one step. `unit` is shown beside the box and
  * may be typed or left off; `form` says what shape the answer takes ("to one
  * decimal place"), shown under it; `accept` lists other answers that are also
- * right, beyond the forms `sameAnswer` already treats as the same.
+ * right, beyond the forms `sameAnswer` already treats as the same;
+ * `expression` is what a calculated answer comes from, checked when written.
  */
 export interface EntryStep {
   prompt: string;
@@ -376,6 +441,7 @@ export interface EntryStep {
   unit?: string;
   form?: string;
   accept?: string[];
+  expression?: string;
   hint?: string;
 }
 
@@ -425,6 +491,7 @@ export const workedKind: QuestionKind = {
           accept: { type: "array", items: { type: "string" }, description: "For entries: other answers that are also right in their own words (a synonym, another name), not other forms of the same number." },
           options: { type: "array", items: { type: "string" }, description: "For choice: the options." },
           answer: { type: "integer", minimum: 0, description: "For choice: the index of the right option." },
+          expression: { type: "string", description: EXPRESSION_ABOUT },
           hint: { type: "string" },
         },
         required: ["prompt", "input"],
@@ -432,7 +499,7 @@ export const workedKind: QuestionKind = {
     },
   },
   guidance:
-    '"kind":"worked", "steps":[ ... ] (1 to 12, in the order the work is done). A step is either {"prompt":"...","input":"entries","values":["..."],"unit":"...","form":"...","hint":"..."} with one box: values holds its one answer (a number or a word); unit, when it has one, is shown beside the box and may be typed or left off; form says what shape the answer takes when it matters ("to one decimal place"). Equivalent forms of a number are accepted on their own, so never list them; a step that asks for two things is two steps. Or {"prompt":"...","input":"choice","options":["...","..."],"answer":<index>,"hint":"..."} for a decision. The hint says what to look at again, without giving the answer. Use new numbers or a new case, not the passage\'s own worked example.',
+    '"kind":"worked", "steps":[ ... ] (1 to 12, in the order the work is done). A step is either {"prompt":"...","input":"entries","values":["..."],"unit":"...","form":"...","hint":"..."} with one box: values holds its one answer (a number or a word); unit, when it has one, is shown beside the box and may be typed or left off; form says what shape the answer takes when it matters ("to one decimal place"). Equivalent forms of a number are accepted on their own, so never list them; a step that asks for two things is two steps. A step whose answer is a calculated number, typed or an option, can also carry "expression":"...", what the number comes from; it is worked out, and the answer must equal it. Or {"prompt":"...","input":"choice","options":["...","..."],"answer":<index>,"hint":"..."} for a decision. The hint says what to look at again, without giving the answer. Use new numbers or a new case, not the passage\'s own worked example.',
   normalize(raw) {
     const steps = Array.isArray(raw.steps) ? raw.steps.filter(isRecord).map(normalizeStep) : [];
     return { steps };
@@ -453,9 +520,10 @@ export const workedKind: QuestionKind = {
         const values = step.values;
         if (!Array.isArray(values) || values.length !== 1 || typeof values[0] !== "string" || !values[0].trim()) {
           issues.push({ path: `${at}.values`, code: "values", message: 'an entries step has one box: values is its one answer, ["..."]; other forms of the same answer are accepted on their own, and a step that asks for two things is two steps' });
-        }
+        } else issues.push(...expressionIssues(step.expression, values[0], `${at}.expression`));
       } else if (step.input === "choice") {
-        issues.push(...optionIssues(step.options, step.answer, at));
+        const wrong = optionIssues(step.options, step.answer, at);
+        issues.push(...(wrong.length > 0 ? wrong : optionExpressionIssues(step.expression, step.options as string[], step.answer as number, at)));
       } else {
         issues.push({ path: `${at}.input`, code: "input", message: 'step input must be "entries" or "choice"' });
       }
@@ -510,7 +578,8 @@ export const workedKind: QuestionKind = {
 function normalizeStep(raw: Record<string, unknown>): WorkedStep {
   const prompt = text(raw.prompt) ?? "";
   const hint = text(raw.hint);
-  const base = { prompt, ...(hint ? { hint } : {}) };
+  const expression = text(raw.expression);
+  const base = { prompt, ...(expression ? { expression } : {}), ...(hint ? { hint } : {}) };
   if (raw.input === "choice" || (raw.input === undefined && Array.isArray(raw.options))) {
     return { ...base, input: "choice", options: texts(raw.options), answer: index(raw.answer) ?? -1 };
   }

@@ -25,6 +25,10 @@ Keep the options alike in length, detail and tone, so nothing but understanding 
 
 When the sources teach a method (a calculation, a procedure, a way of reasoning), a question worked in steps lets the person show each step and be checked as they go. Use a new case, not the one the sources work through, so they do the method rather than recall the answer. Each step asks for one thing and has one box to answer in; its hint points at what to look at again without giving the answer. The person cannot see what form you expect, so the step says it: the unit (shown beside the box) and, when it matters, the shape of the answer, such as how far to round. Other ways of writing the same number (52.5 and 52.50, a decimal comma, the unit typed or left off) are accepted on their own, so the step lists its answer once.
 
+## Numbers
+
+An answer is graded exactly as it is written, so a slip in the arithmetic marks everyone who is right as wrong. When you have the `compute` tool, work every number out with it: the answers, the numbers in the feedback, and the wrong options that come from a specific mistake (work the mistake out too). Give a calculated answer the expression it comes from, and it is checked against it when you send the question. The expression catches wrong arithmetic, not a wrong method, so read the method in the passage first. When an answer is rounded, round in the expression and tell the person how far to round.
+
 ## Choosing the kind of question
 
 The kind is part of what the question tests, so pick it for what the idea is, not for variety. Multiple choice suits a distinction or a misunderstanding a wrong option can stand for. The others each suit one shape of knowledge:

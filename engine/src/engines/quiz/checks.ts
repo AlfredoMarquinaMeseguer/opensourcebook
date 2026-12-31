@@ -159,7 +159,7 @@ function textIssues(question: QuizQuestion, at: string): ValidationIssue[] {
 }
 
 /** Fields of a question no person reads as text. */
-const NOT_SHOWN = new Set(["id", "kind", "cites", "answer", "input"]);
+const NOT_SHOWN = new Set(["id", "kind", "cites", "answer", "input", "expression", "expressions"]);
 
 function leakIssues(question: QuizQuestion, at: string, passages: Passage[]): ValidationIssue[] {
   return learnerStrings(question, at, NOT_SHOWN).flatMap(({ path, text }) => {

@@ -27,6 +27,7 @@
     "@cloudflare/puppeteer": "^2.0.1",
     "@mozilla/readability": "^0.6.0",
     "linkedom": "^0.18.13",
+    "mathjs": "^15.3.0",
     "unpdf": "^1.8.0"
   }
 }

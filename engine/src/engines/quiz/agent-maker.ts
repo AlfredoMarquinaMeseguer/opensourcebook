@@ -6,7 +6,9 @@
  * each tied to the passages that settle it. Every check the quiz has in
  * code is the writing tool's answer: an unknown or disallowed kind, a field
  * of the kind that is wrong, a quote that is not word for word in its
- * passage, a question that repeats another, words only the writer saw. What
+ * passage, a question that repeats another, words only the writer saw, a
+ * calculated answer that is not what its expression comes to (it has a tool
+ * to compute with, ../compute.ts). What
  * makes a good question is a skill it reads (skills/notebook). Open Sourcebook pays
  * nothing: the person's subscription does.
  *
@@ -26,6 +28,7 @@ import { buildPassages, cutNotes, type Passage } from "../../sources/passages";
 import type { Citation, EngineContext, EngineOutput, JsonValue, NodeSource, OutputEngine, ValidationIssue, ValidationReport } from "../../studio/types";
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
+import { computeTool } from "../compute";
 import { checkMadeCites, madeCite, supportProblems, type ChecksCites, type MadeCite } from "../cite-support";
 import type { QuizSettings } from "./definition";
 import { QuizChecks, summarize, type QuizBlueprint } from "./checks";
@@ -214,7 +217,7 @@ class AgentQuizEngine implements OutputEngine<QuizSettings, AgentQuizBlueprint, 
 
 const SYSTEM_PROMPT = `You are making one quiz in Open Sourcebook, the notebook that turns a person's own sources into things to learn from, for a person who studies from their own sources. A quiz is a set of questions with feedback that checks what the person understood, and teaches through its feedback; its score can steer what their plan does next.
 
-You work only through Open Sourcebook's tools: read the sources with outline_sources, read_passages and search_passages; write the quiz with plan_quiz, write_question, change_question, remove_question and read_quiz; and say it is done with finish_quiz. You cannot see files, run commands or browse the web here.
+You work only through Open Sourcebook's tools: read the sources with outline_sources, read_passages and search_passages; work out numbers with compute; write the quiz with plan_quiz, write_question, change_question, remove_question and read_quiz; and say it is done with finish_quiz. You cannot see files, run commands or browse the web here.
 
 Open Sourcebook's notebook skill holds what makes a quiz good; read it (read_skill) before you plan, and its references when you want more. Each question you write is checked as you send it, and the tool's answer says exactly what to fix when something is wrong. When the whole quiz is written and you have read it back as the person will take it, call finish_quiz, then end your turn.`;
 
@@ -265,7 +268,7 @@ export function quizTools(work: Pick<QuizWork, "allowed">): WorkTool<QuizWork>[]
   const fields = questionSchema(work.allowed);
   const writeQuestion: WorkTool<QuizWork> = {
     name: "write_question",
-    description: `Adds one question to the quiz, after the last one. Every question has a kind, a topic (2 to 4 words; results group misses by it), a prompt, feedback {correct, incorrect} (the explanation shown after the player says right or wrong, so it opens with the reason, never with a verdict of its own), and cites: the passages that settle it, each with a few words copied exactly from that passage (at most ${QUESTION_LIMITS.cites}). Optional: display, LaTeX shown under the prompt; points (1 when left out). Then the fields of its kind:\n${kindLines(work.allowed)}\nIt is checked when you send it: the kind and its fields, the cites and every quote word for word, that it does not ask what another question asks, and that what the person reads never names passages or labels. When anything is wrong nothing is kept and the answer says exactly what to fix. Options are kept in an order of Open Sourcebook's choosing, so the right one can sit anywhere.`,
+    description: `Adds one question to the quiz, after the last one. Every question has a kind, a topic (2 to 4 words; results group misses by it), a prompt, feedback {correct, incorrect} (the explanation shown after the player says right or wrong, so it opens with the reason, never with a verdict of its own), and cites: the passages that settle it, each with a few words copied exactly from that passage (at most ${QUESTION_LIMITS.cites}). Optional: display, LaTeX shown under the prompt; points (1 when left out). Then the fields of its kind:\n${kindLines(work.allowed)}\nIt is checked when you send it: the kind and its fields, the cites and every quote word for word, that an answer with an expression is what the expression comes to, that it does not ask what another question asks, and that what the person reads never names passages or labels. When anything is wrong nothing is kept and the answer says exactly what to fix. Options are kept in an order of Open Sourcebook's choosing, so the right one can sit anywhere.`,
     inputSchema: fields,
     label: (_input, current) => {
       const planned = plannedQuestions(current);
@@ -301,7 +304,7 @@ export function quizTools(work: Pick<QuizWork, "allowed">): WorkTool<QuizWork>[]
       return { text: keptLine(checked.question, current) };
     },
   };
-  return [...sourceTools<QuizWork>(), planQuiz, writeQuestion, changeQuestion, removeQuestion, readQuiz, finishQuiz];
+  return [...sourceTools<QuizWork>(), computeTool<QuizWork>(), planQuiz, writeQuestion, changeQuestion, removeQuestion, readQuiz, finishQuiz];
 }
 
 /** The input of a question: the fields every question has, then the fields of each kind this quiz may use, as the kinds give them. */
