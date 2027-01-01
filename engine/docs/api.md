@@ -81,12 +81,16 @@ number when it is made; `none`, there is no such limit. Every special
 value carries it. Today `0` is one on each of these, with its `means`:
 flashcards' `cards`, the quiz's `questions`, video's and audio's
 `minutes` and the guide's `pages` (`auto`), and the quiz's `timeLimit`
-(`none`), as `{ "value": 0, "means": "auto", "label": "Fit to the brief",
+and the practice's `batchesPerVisit` (`none`), as `{ "value": 0, "means": "auto", "label": "Fit to the brief",
 "description": "Counted when it is made, from the brief and the sources." }`.
 The planner is told the same words. A setting's `help` says only what its
 options and special values do not ("Target length in minutes."), so a
 client can show help, option words and special values together without
 saying anything twice.
+
+**Settings under headings (Jan 1, 2027).** Any setting may carry `group`, a
+heading in sentence case. A client shows the settings that name the same one
+together under it, where the first of them stands, and may ignore it.
 
 **Settings shown only when they apply, options with pictures (Nov 15,
 2026).** Any setting may carry `showWhen: { key, in }`: it is shown, and
@@ -1086,19 +1090,23 @@ Asking and answering in a made practice. What the words mean is in
 | Route | Request | Response | Errors |
 |---|---|---|---|
 | `GET /v1/outputs/:id/practice` | | `200 { practice }`; changes nothing | `404`; `409 not_a_practice` |
-| `POST /v1/outputs/:id/practice/next` | `{ make?: boolean }` | `200 { practice }` with the next question. The first call begins the practice, and may start a job that writes questions | as above |
+| `POST /v1/outputs/:id/practice/next` | `{ visit, make?: boolean, more?: boolean }` | `200 { practice }` with the next question. The first call begins the practice, and may start a job that writes questions | as above; `400 invalid_request` without `visit` |
 | `POST /v1/outputs/:id/practice/answer` | `{ question, response }` or `{ question, skip: true }` | `200 { answer: { question, outcome, earned } }` | as above; `404` unknown question; `400 invalid_request` when the response holds no answer |
-| `POST /v1/outputs/:id/practice/continue` | | `200 { practice }`: goes on without waiting for the next day; with nothing waiting it is `next` | as above |
+| `POST /v1/outputs/:id/practice/continue` | `{ visit }` | `200 { practice }`: goes on without waiting for the next day; with nothing waiting it is `next` | as `next` |
+| `PUT /v1/outputs/:id/practice/settings` | the settings to change, such as `{ batchesPerVisit: 5 }` | `200 { output }`, with `settings` as kept; what is not named stays | `404`; `409 not_a_practice`; `400 invalid_settings` for a value out of range or a setting a made practice does not change |
 
 - `practice`: `{ state, levels: [{ id, name }], standings: [{ concept, track,
   level, standing, passedAt? }], question?, making?, problem?, dueAt? }`.
   `standing` is `climbing`, `reached` (waiting for its next day), `due` or
   `learned`.
+- `visit` is the client's own id for this visit, up to 100 characters. What is
+  written without asking is counted in it.
 - `state`: `new` (not begun), `ready` (ask `next`), `ask` (`question` is
   open), `making` (none fits yet and some are being written: ask `next` again
   in a couple of seconds; `making` is `{ written, of, step? }`), `stuck` (none
   could be written; `problem` may say why, and `next` with `make: true` tries
-  again), `waiting` (until `dueAt`), `learned`, `empty` (every concept is off).
+  again), `full` (what is written in one visit is used up; `next` with
+  `more: true` goes on, and it does not come back in that visit), `waiting` (until `dueAt`), `learned`, `empty` (every concept is off).
 - `question` is `{ id, question, track, level, target, concepts, links }`;
   its own `question` is a quiz question (`quiz.md`) and the response is that
   kind's. It stays open until it is answered or skipped.

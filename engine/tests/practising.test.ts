@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { AgentWork, forgetAgentStatus } from "../src/chat/agent/work";
 import { readSkillFile } from "../src/chat/agent/work-skills";
 import { PRACTICE_BATCH_JOB, PracticeBatchRunner } from "../src/engines/practice/batch-maker";
-import { BATCH_QUESTIONS, type PracticeConcept, type PracticeLink, type PracticePayload } from "../src/engines/practice/contract";
+import { BATCH_QUESTIONS, VISIT_BATCHES, type PracticeConcept, type PracticeLink, type PracticePayload } from "../src/engines/practice/contract";
 import { createAgentPracticeMaker } from "../src/engines/practice/inventory-maker";
 import { ownerIdForToken } from "../src/http";
 import { AssetStore } from "../src/assets";
@@ -63,17 +63,17 @@ async function setup(script: AgentScript = writesAll, options: { checksCites?: b
     return { status: response.status, body: await bodyOf(response) };
   };
   const look = async () => (await call("GET", "/practice")).body.practice;
-  const next = async (body: unknown = {}) => (await call("POST", "/practice/next", body)).body.practice;
+  const next = async (body: Record<string, unknown> = {}) => (await call("POST", "/practice/next", { visit: "v1", ...body })).body.practice;
   const respond = async (id: string, choice: number) => call("POST", "/practice/answer", { question: id, response: { choice } });
   /** Asks, waits for what that started, and asks again: what a player ends up showing. */
-  const shown = async (body: unknown = {}) => {
+  const shown = async (body: Record<string, unknown> = {}) => {
     const first = await next(body);
     await engine.settle();
-    return first.state === "making" ? next() : first;
+    return first.state === "making" ? next(body.visit === undefined ? {} : { visit: body.visit }) : first;
   };
   /** Gets the open question right, or wrong. */
-  const answer = async (right = true) => {
-    const { question: open } = await shown();
+  const answer = async (right = true, visit = "v1") => {
+    const { question: open } = await shown({ visit });
     engine.clock.advance(1000);
     await respond(open.id, right ? open.question.answer : 1 - open.question.answer);
     return open;
@@ -187,13 +187,17 @@ describe("practising", () => {
     for (let n = 0; n < 200; n += 1) {
       const view = await t.shown();
       if (view.state === "learned") break;
+      if (view.state === "full") {
+        await t.shown({ more: true });
+        continue;
+      }
       if (view.state === "waiting") {
         expect(Date.parse(view.dueAt)).toBeGreaterThan(t.clock.now());
         // The first wait is sat out, the second is not.
         if (days === 0) t.clock.advance(Date.parse(view.dueAt) - t.clock.now() + 3_600_000);
         else {
           went += 1;
-          expect((await t.call("POST", "/practice/continue")).body.practice.state).not.toBe("waiting");
+          expect((await t.call("POST", "/practice/continue", { visit: "v1" })).body.practice.state).not.toBe("waiting");
         }
         days += 1;
         continue;
@@ -213,7 +217,7 @@ describe("practising", () => {
   it("does nothing when going on with nothing waiting", async () => {
     const t = await setup();
     await t.shown();
-    await t.call("POST", "/practice/continue");
+    expect((await t.call("POST", "/practice/continue", { visit: "v1" })).status).toBe(200);
     expect(await t.deps.repos.practice.skips(t.output.id)).toEqual([]);
   });
 
@@ -231,12 +235,119 @@ describe("practising", () => {
     await edit({ concepts: [{ id: "c2", active: false }, { id: "c3", active: false }] });
     // Nothing written says what Speed is now, so new ones are.
     const before = t.connector.bodies.length;
-    await t.call("POST", "/practice/next", { make: true });
+    await t.next({ make: true });
     await t.settle();
     expect(t.connector.bodies.length).toBe(before + 1);
     expect(t.connector.bodies.at(-1)!.prompt).toContain("How fast a thing goes.");
     await edit({ concepts: [{ id: "c1", active: false }] });
     expect(await t.look()).toMatchObject({ state: "empty" });
+  });
+
+  /** Answers until something else than a question shows, and says what. */
+  const practiseOn = async (t: Awaited<ReturnType<typeof setup>>, visit = "v1") => {
+    for (let n = 0; n < 200; n += 1) {
+      const view = await t.shown({ visit });
+      if (view.state !== "ask") return view;
+      // Wrong every time, so the day never ends and only what is written can.
+      await t.answer(false, visit);
+    }
+    throw new Error("It never stopped asking.");
+  };
+
+  it("writes the next batch before the last one runs out, sooner when writing is slow", async () => {
+    const answersBefore = async (batchMs: number) => {
+      let advance: (ms: number) => void = () => undefined;
+      const t = await setup(async (agent) => {
+        advance(batchMs);
+        return writesAll(agent);
+      });
+      advance = (ms) => t.clock.advance(ms);
+      let answered = 0;
+      for (; t.connector.bodies.length < 2; answered += 1) {
+        // Never a wait: each time there is a question at once.
+        if (answered > 0) expect((await t.next()).state).toBe("ask");
+        await t.settle();
+        if (t.connector.bodies.length < 2) await t.answer();
+      }
+      return answered - 1;
+    };
+    // An answer a second: a quick batch starts with one left, one of five seconds with six.
+    expect(await answersBefore(0)).toBe(BATCH_QUESTIONS - 1);
+    expect(await answersBefore(5_000)).toBe(BATCH_QUESTIONS - 6);
+  });
+
+  it("stops after a visit's batches, goes on when told to, and does not ask again in that visit", async () => {
+    const t = await setup();
+    expect((await practiseOn(t)).state).toBe("full");
+    expect(t.connector.bodies).toHaveLength(VISIT_BATCHES.default);
+    // Asking again writes nothing; only the person's word does.
+    expect((await t.next()).state).toBe("full");
+    await t.settle();
+    expect(t.connector.bodies).toHaveLength(VISIT_BATCHES.default);
+
+    expect((await t.shown({ more: true })).state).toBe("ask");
+    for (let n = 0; n < 6 * BATCH_QUESTIONS; n += 1) {
+      expect((await t.shown()).state).toBe("ask");
+      await t.answer(false);
+    }
+    expect(t.connector.bodies.length).toBeGreaterThan(VISIT_BATCHES.default + 2);
+  });
+
+  it("stops after as many batches as the person set, and follows a change in the middle of a visit", async () => {
+    const t = await setup();
+    const set = (batchesPerVisit: unknown) => t.call("PUT", "/practice/settings", { batchesPerVisit });
+    expect((await set(1)).body.output.settings).toEqual({ batchesPerVisit: 1 });
+    expect((await practiseOn(t)).state).toBe("full");
+    expect(t.connector.bodies).toHaveLength(1);
+    // Raised, it goes on by itself; lowered under what was written, it stops once that is used up.
+    await set(3);
+    expect((await t.shown()).state).toBe("ask");
+    expect(t.connector.bodies).toHaveLength(2);
+    await set(1);
+    expect((await practiseOn(t)).state).toBe("full");
+    expect(t.connector.bodies).toHaveLength(2);
+    // Kept going: no limit for the rest of the visit, whatever is set after.
+    await t.shown({ more: true });
+    await set(2);
+    for (let n = 0; n < 3 * BATCH_QUESTIONS; n += 1) await t.answer(false);
+    expect(t.connector.bodies.length).toBeGreaterThan(4);
+    expect((await practiseOn(t, "v2")).state).toBe("full");
+  });
+
+  it("never stops with no limit set", async () => {
+    const t = await setup();
+    await t.call("PUT", "/practice/settings", { batchesPerVisit: 0 });
+    for (let n = 0; n < 6 * BATCH_QUESTIONS; n += 1) await t.answer(false);
+    expect(t.connector.bodies.length).toBeGreaterThan(VISIT_BATCHES.default + 1);
+  });
+
+  it("changes only its own settings, keeps the rest, and refuses what it cannot be set to", async () => {
+    const t = await setup();
+    await t.deps.repos.outputs.setSettings(t.output.id, { agent: "agent:claude", effort: "high" });
+    for (const body of [{ batchesPerVisit: 21 }, { batchesPerVisit: -1 }, { batchesPerVisit: 1.5 }, { batchesPerVisit: "3" }, { agent: "agent:codex" }, { other: 1 }]) expect((await t.call("PUT", "/practice/settings", body)).status).toBe(400);
+    expect((await t.deps.repos.outputs.get(t.output.id))!.settings).toEqual({ agent: "agent:claude", effort: "high" });
+    expect((await t.call("PUT", "/practice/settings", { batchesPerVisit: 20 })).body.output.settings).toEqual({ agent: "agent:claude", effort: "high", batchesPerVisit: 20 });
+    const quiz = await t.deps.repos.outputs.create({ ownerId: t.ownerId, type: "quiz", schemaVersion: 1, title: "Q", payload: {} });
+    const theirs = await t.deps.repos.outputs.create({ ownerId: "someone", type: "practice", schemaVersion: 1, title: "P", payload: payloadOf("s") });
+    const put = async (id: string) => (await handleRequest(authed(`/v1/outputs/${id}/practice/settings`, { method: "PUT", body: { batchesPerVisit: 2 } }), t.deps, t.ctx)).status;
+    expect([await put(quiz.id), await put(theirs.id)]).toEqual([409, 404]);
+  });
+
+  it("counts again from nothing in another visit", async () => {
+    const t = await setup();
+    await practiseOn(t);
+    expect((await practiseOn(t, "v2")).state).toBe("full");
+    expect(t.connector.bodies).toHaveLength(2 * VISIT_BATCHES.default);
+  });
+
+  it("does not count trying again after a batch that failed, and needs to know the visit", async () => {
+    const t = await setup(async () => ({ ok: true }));
+    expect((await t.shown()).state).toBe("stuck");
+    t.connector.setScript(writesAll);
+    await t.shown({ make: true });
+    expect((await practiseOn(t)).state).toBe("full");
+    expect(t.connector.bodies).toHaveLength(1 + VISIT_BATCHES.default);
+    for (const visit of [undefined, "", 7, "v".repeat(101)]) for (const path of ["next", "continue"]) expect((await t.call("POST", `/practice/${path}`, { visit })).status).toBe(400);
   });
 
   it("says why when none could be written, and tries again only when asked", async () => {

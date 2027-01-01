@@ -37,6 +37,9 @@ export const PRACTICE_QUESTION_LIMITS = { cites: 5, reason: 300 } as const;
 /** How many questions one turn of the person's agent writes. */
 export const BATCH_QUESTIONS = 12;
 
+/** How many batches are written in one visit before the person is asked whether to go on, when they set no other number; 0 is no limit. */
+export const VISIT_BATCHES = { default: 3, max: 20 } as const;
+
 /** Theory is asked of every concept; exercises only of one the sources teach a method for. */
 export type PracticeTrack = "theory" | "exercises";
 

@@ -13,6 +13,8 @@ export interface SettingFieldBase {
   key: string;
   label: string;
   help?: string;
+  /** The heading it is shown under, with the others that name the same one. Absent: under none. */
+  group?: string;
   /** Set by Open Sourcebook itself; clients do not show it. */
   hidden?: boolean;
   /** Shown, and read, only while setting `key` of the same format holds one of `in` (its default when the item sets none). */
@@ -680,7 +682,7 @@ export interface Citation {
 
 /** How a practice stands, and what is asked (engine/docs/practice.md, "Practising"). */
 export interface Practising {
-  state: "new" | "ready" | "ask" | "making" | "stuck" | "waiting" | "learned" | "empty";
+  state: "new" | "ready" | "ask" | "making" | "stuck" | "full" | "waiting" | "learned" | "empty";
   levels: Array<{ id: number; name: string }>;
   standings: Array<{ concept: string; track: string; level: number; standing: "climbing" | "reached" | "due" | "learned"; passedAt?: string }>;
   /** The open question, in a quiz question's shape, with what it was written for. */

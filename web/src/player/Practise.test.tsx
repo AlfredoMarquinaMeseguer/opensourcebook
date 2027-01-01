@@ -110,7 +110,18 @@ describe("Practise", () => {
     const client = draw({ practice: vi.fn(async () => at("stuck", { problem: "Your agent is signed out." })) });
     expect(await screen.findByText("Your agent is signed out.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(client.practiceNext).toHaveBeenCalledWith("o1", true);
+    expect(client.practiceNext).toHaveBeenCalledWith("o1", "make");
+  });
+
+  it("says when the visit's questions are used up, and goes on when told to", async () => {
+    const practiceNext = vi.fn().mockResolvedValueOnce(at("full")).mockResolvedValue(question("q2"));
+    draw({ practice: vi.fn(async () => question("q1")), practiceNext });
+    await userEvent.click(await screen.findByRole("button", { name: /Distance in a time/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Next question" }));
+    expect(await screen.findByText("You have filled today's practice")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Keep going" }));
+    expect(practiceNext).toHaveBeenLastCalledWith("o1", "more");
+    expect(await screen.findByText("What does q2 ask?")).toBeInTheDocument();
   });
 
   it("ends the day with what was got right, when the next ones come back, and going on now", async () => {

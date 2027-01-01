@@ -74,6 +74,8 @@ describe("migrations", () => {
       "0023_folder_sources.sql",
       "0024_plan_video_style.sql",
       "0025_practice.sql",
+      "0026_practice_visits.sql",
+      "0027_practice_continued.sql",
     ]);
     const { db } = setup();
     const tables = (db.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map(

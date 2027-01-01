@@ -46,6 +46,10 @@
 .prc-link.off { border-style: dashed; }
 .prc-link.off .prc-row p { color: var(--mutedText); }
 
+.prc-settings { display: flex; flex-direction: column; gap: var(--space-16); margin: var(--space-16) 0 0; }
+.prc-settings .prc-quiet, .prc-settings .prc-problem { margin: 0; }
+.prc-settings .prc-formend { align-items: center; }
+
 /* Practising: one question, or where the person stands, in the same page as the concepts. */
 .prc-ask { display: flex; flex-direction: column; gap: var(--space-12); margin: var(--space-20) 0 0; }
 .prc-ask > * { min-width: 0; }

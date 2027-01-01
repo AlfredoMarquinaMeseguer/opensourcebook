@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { PracticeConcept, PracticeLink } from "../src/engines/practice/contract";
-import { ahead, groundOf, pick, PICK_DEFAULTS, standings, wanted, type BankQuestion, type Course } from "../src/engines/practice/pick";
+import { ahead, groundOf, pick, PICK_DEFAULTS, standings, wanted, writtenAhead, type BankQuestion, type Course } from "../src/engines/practice/pick";
 import { ladder, type LadderParams } from "../src/engines/practice/progression/ladder";
 import { DEFAULT_RULE, progressionRule } from "../src/engines/practice/progression/registry";
 import { defaultsOf, type AnswerEvent, type PracticeEvent, type UnitState } from "../src/engines/practice/progression/rule";
@@ -240,6 +240,15 @@ describe("what is asked next", () => {
     expect(only([question("low", "a", 2), question("linked", "b", 3, { concepts: ["b"] })], both)).toMatchObject({ exact: false, question: { id: "low" } });
     expect(only([question("linked", "b", 3, { concepts: ["b"] })], both)).toMatchObject({ exact: false, question: { id: "linked" } });
     expect(next(on, [])).toEqual({ exact: false });
+  });
+
+  it("counts the questions written before one that is not, and sees when none is missing", () => {
+    const on = course(five);
+    expect(writtenAhead(on, [], [], clock)).toBe(0);
+    expect(writtenAhead(on, [question("q1", "a"), question("q2", "b"), question("q3", "d")], [], clock)).toBe(2);
+    const one = course([concept("a")]);
+    clock = 0;
+    expect(writtenAhead(one, [question("q1", "a", 5)], [...climbTo(5), answer(5)], clock)).toBe(Infinity);
   });
 
   it("writes ahead for what comes if each is right, less what is written, and into the next sitting", () => {

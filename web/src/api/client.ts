@@ -81,6 +81,7 @@ import type {
   RestoreView,
   ProjectPicture,
 } from "./types";
+import { visitId } from "./visit";
 
 type Query = Record<string, string | number | undefined>;
 
@@ -613,17 +614,21 @@ export class ApiClient {
   async practice(id: string): Promise<Practising> {
     return (await this.request<{ practice: Practising }>("GET", `/v1/outputs/${enc(id)}/practice`)).practice;
   }
-  /** The next question, which begins the practice the first time. `make`: write more even though the last try failed. */
-  async practiceNext(id: string, make = false): Promise<Practising> {
-    return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/next`, { json: make ? { make } : {} })).practice;
+  /** The next question, which begins the practice the first time. `make`: write more even though the last try failed; `more`: write more though this visit is full. */
+  async practiceNext(id: string, asked?: "make" | "more"): Promise<Practising> {
+    return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/next`, { json: { visit: visitId(), ...(asked ? { [asked]: true } : {}) } })).practice;
   }
   /** Keeps the answer to a question, or with none that it was skipped. */
   async practiceAnswer(id: string, question: string, response?: JsonObject): Promise<void> {
     await this.request("POST", `/v1/outputs/${enc(id)}/practice/answer`, { json: { question, ...(response ? { response } : { skip: true }) } });
   }
+  /** Changes how a made practice works; what is not named stays. */
+  async practiceSettings(id: string, settings: JsonObject): Promise<Output> {
+    return (await this.request<{ output: Output }>("PUT", `/v1/outputs/${enc(id)}/practice/settings`, { json: settings })).output;
+  }
   /** Goes on without waiting for the next day. */
   async practiceContinue(id: string): Promise<Practising> {
-    return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/continue`, { json: {} })).practice;
+    return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/continue`, { json: { visit: visitId() } })).practice;
   }
 
   // Usage

@@ -1,5 +1,5 @@
 /**
- * What was asked and answered in practices (migrations/0025): the questions
+ * What was asked and answered in practices (migrations/0025 to 0027): the questions
  * written, in batches, the answers, and each time the person went on without
  * waiting. The answers and those skips are the log a practice's progress is
  * replayed from. Every row belongs to the practice's output and goes with it.
@@ -116,10 +116,10 @@ export class PracticeRepository {
     await run(this.ctx.db, "UPDATE practices SET current_id = ?, updated_at = ? WHERE output_id = ?", questionId, this.ctx.now(), outputId);
   }
 
-  /** The next batch, when nobody made it first. */
-  async addBatch(outputId: string, number: number, targets: BatchTarget[]): Promise<PracticeBatch | undefined> {
+  /** The next batch, when nobody made it first. `visit` is the one it counts in; `continued`: the person kept going once that was full. */
+  async addBatch(outputId: string, number: number, targets: BatchTarget[], visit?: string, continued = false): Promise<PracticeBatch | undefined> {
     const id = this.ctx.newId();
-    await run(this.ctx.db, "INSERT INTO practice_batches (id, output_id, number, targets_json, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (output_id, number) DO NOTHING", id, outputId, number, toJson(targets), this.ctx.now());
+    await run(this.ctx.db, "INSERT INTO practice_batches (id, output_id, number, targets_json, visit, continued, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (output_id, number) DO NOTHING", id, outputId, number, toJson(targets), visit ?? null, continued ? 1 : 0, this.ctx.now());
     return this.batch(id);
   }
 
@@ -131,6 +131,12 @@ export class PracticeRepository {
   async lastBatch(outputId: string): Promise<PracticeBatch | undefined> {
     const row = await first<BatchRow>(this.ctx.db, "SELECT * FROM practice_batches WHERE output_id = ? ORDER BY number DESC LIMIT 1", outputId);
     return row ? batchFrom(row) : undefined;
+  }
+
+  /** How many batches count in this visit, and whether the person kept going once it was full. */
+  async visit(outputId: string, visit: string): Promise<{ batches: number; continued: boolean }> {
+    const row = await first<{ n: number; continued: number | null }>(this.ctx.db, "SELECT COUNT(*) AS n, MAX(continued) AS continued FROM practice_batches WHERE output_id = ? AND visit = ?", outputId, visit);
+    return { batches: row?.n ?? 0, continued: row?.continued === 1 };
   }
 
   async setBatchJob(id: string, jobId: string): Promise<void> {

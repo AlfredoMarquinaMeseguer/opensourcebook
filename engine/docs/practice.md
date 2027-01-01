@@ -185,9 +185,20 @@ picked is kept until it is answered, so every client shows the same one.
 In batches of up to 12, each one turn of the person's agent, as a job of its
 own (`batch-maker.ts`). The first starts when the person begins, later ones
 only after they have answered. A batch is what they would meet if they got
-every question right. Each question is stored as soon as it passes its
+every question right. The next one starts before those written run out: when
+what is left, if each is answered right, is no more than this person answers
+in the time the last batch took, and one more. Each question is stored as soon as it passes its
 checks, so the first is shown while the rest are written. A batch that fails
 says why, and is tried again only when the person asks.
+
+Writing uses the person's plan, so a practice writes only so many batches in
+one visit without asking: its setting `batchesPerVisit`, 3 unless changed, 1
+to 20, or 0 for no limit. Once all that can be asked of them is
+answered it is `full`, and goes on when the person says so; it is not asked
+again in that visit, whatever the setting is changed to. Going on without waiting for the next day does not raise
+it, and trying again after a batch that failed is not counted. What a visit is
+comes from the client, as an id of its own. On the web it lasts while the tab
+is open, and no longer than the day.
 
 A question is a quiz question (`quiz.md`), of a kind that suits its track,
 with the quiz's checks and grading, and up to 5 cites. It is turned back when
@@ -201,14 +212,27 @@ rejected, and it fits again when that is taken back.
 The routes are in `api.md`, "Practising"; the tables are in
 `migrations/0025_practice.sql`.
 
+## Settings
+
+| Setting | Heading | What |
+|---|---|---|
+| `batchesPerVisit` | Study pace | The batches above. On screen a batch is a round. |
+
+They are set before it is made, as any shape's, and changed after with
+`PUT /v1/outputs/:id/practice/settings`, for that practice alone. They are
+declared in `settings.ts` (`PRACTICE_FIELDS`); a field added there shows in
+both places, under the heading it names. Who made it is not changed there.
+
 ## Players
 
 The web opens on practising: what it is before the first question, then each
 question with its feedback at once, and the concepts it was on only after the
 answer, since a name can give it away. While there is nothing to show it says
-that questions are being written. When all that is left is waiting for
+that questions are being written. When the visit is full it says so once, with
+a button to keep going. When all that is left is waiting for
 another day it says when, and offers to go on now. Beside that, it shows the concepts under their topics, each opening to its cites, its
 method and its links, and all the links in one list, each with its reason and
 quotes beside it so the person can judge it. An open concept can be changed in
 place; one whose words are the person's says so and can be put back. Each
-change is kept at once.
+change is kept at once. Its settings are in a tab of their own, in
+the form the make sheet has, and are kept when saved.

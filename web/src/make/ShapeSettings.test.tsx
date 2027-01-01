@@ -213,3 +213,13 @@ test("Use my script opens a tall box for the person's own words, and closing it 
   await userEvent.click(within(toggle).getByRole("button", { name: "Off" }));
   expect(screen.queryByRole("textbox", { name: "Your script" })).toBeNull();
 });
+
+test("fields that name a heading are drawn together under it, and the rest under none", () => {
+  const number = (key: string, label: string, group?: string) => ({ key, label, kind: "number" as const, min: 1, max: 9, ...(group ? { group } : {}) });
+  const format: FormatDescriptor = { ...quiz, settings: [number("a", "First", "Study pace"), number("b", "Alone"), number("c", "Second", "Study pace"), number("d", "Third", "Progression")], defaults: { a: 1, b: 2, c: 3, d: 4 } };
+  renderWithEngine(<Harness format={format} seen={vi.fn()} />);
+  const named = (region: string) => within(screen.getByRole("region", { name: region })).getAllByRole("group").map((group) => group.getAttribute("aria-label"));
+  expect(named("Study pace")).toEqual(["First", "Second"]);
+  expect(named("Progression")).toEqual(["Third"]);
+  expect(screen.getByRole("group", { name: "Alone" }).closest("section")).toBeNull();
+});

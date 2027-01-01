@@ -1,19 +1,21 @@
 import { useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Ctx } from "../app/context";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
+import { findFormat } from "../design/formatLook";
 import { Icon } from "../design/Icon";
 import { t } from "../strings";
 import { numberCites, type Cite } from "./blockData";
 import { CiteNotes } from "./CiteMarks";
 import { useStageTint } from "./look";
 import type { PlayerProps } from "./players";
+import { PracticeSettings } from "./PracticeSettings";
 import { Practise } from "./Practise";
-import { asPractice, linkIsOn, type Concept, type ConceptLink } from "./practiceData";
+import { asPractice, changeable, linkIsOn, type Concept, type ConceptLink } from "./practiceData";
 import { useChrome } from "./useChrome";
 import "./stage.css";
 import "./practice.css";
 
-type View = "practise" | "concepts" | "links";
+type View = "practise" | "concepts" | "links" | "settings";
 /** What can be said better about a concept. */
 type Words = Pick<Concept, "name" | "detail" | "group">;
 type Change = { concepts: Array<{ id: string; active?: boolean; putBack?: boolean } & Partial<Words>> } | { links: Array<{ id: string; active: boolean }> };
@@ -25,6 +27,7 @@ type Change = { concepts: Array<{ id: string; active?: boolean; putBack?: boolea
  * the words it rests on. A concept opens to its cites and its links; the
  * person turns it off when they do not need it, says it in better words, and
  * rejects a link that is wrong, and can take each back. Each change is kept at once.
+ * Settings hold how this practice works (PracticeSettings.tsx).
  */
 export function PracticePlayer({ output: given, sources, onOpenCite, here, aboutHere, active, complete }: PlayerProps) {
   const app = useContext(Ctx);
@@ -53,21 +56,21 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
   }, [practice]);
 
   const client = app?.client;
-  const change = client
-    ? async (body: Change) => {
-        setSaving(true);
-        setProblem(undefined);
-        try {
-          setSaved({ from: given, kept: await client.editOutput(output.id, body) });
-          return true;
-        } catch (error) {
-          setProblem(error instanceof Error ? error.message : t("practicePlayer.notSaved"));
-          return false;
-        } finally {
-          setSaving(false);
-        }
-      }
-    : undefined;
+  const keep = async (send: () => Promise<PlayerProps["output"]>) => {
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      setSaved({ from: given, kept: await send() });
+      return true;
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : t("practicePlayer.notSaved"));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const change = client ? (body: Change) => keep(() => client.editOutput(output.id, body)) : undefined;
+  const format = client ? changeable(findFormat(app.formats, output.type)) : undefined;
 
   const on = practice.concepts.filter((c) => c.active).length;
   const linksOn = practice.links.filter(linkIsOn).length;
@@ -76,6 +79,7 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
     ...(client ? [{ id: "practise" as const, label: t("practise.tab") }] : []),
     { id: "concepts", label: t("practicePlayer.concepts", { on, n: practice.concepts.length }) },
     { id: "links", label: t("practicePlayer.links", { on: linksOn, n: practice.links.length }) },
+    ...(format ? [{ id: "settings" as const, label: t("practicePlayer.settings") }] : []),
   ];
   const show = (next: View) => {
     if (next === view) return;
@@ -124,7 +128,7 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
               </button>
             ))}
           </div>
-          {problem && !changing && (
+          {problem && !changing && view !== "settings" && (
             <p className="prc-problem" role="alert">
               {problem}
             </p>
@@ -132,6 +136,8 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
           <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${view}`}>
             {view === "practise" ? (
               <Practise outputId={output.id} practice={practice} names={names} active={active} here={here} aboutHere={aboutHere} onOpenCite={onOpenCite} complete={complete} />
+            ) : view === "settings" && client && format ? (
+              <PracticeSettings format={format} settings={output.settings ?? {}} saving={saving} problem={problem} onSave={(settings) => keep(() => client.practiceSettings(output.id, settings))} />
             ) : view === "concepts" ? (
               practice.groups.length === 0 ? (
                 <p className="prc-quiet">{t("practicePlayer.noConcepts")}</p>

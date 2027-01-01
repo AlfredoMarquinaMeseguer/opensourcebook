@@ -24,7 +24,8 @@ type Props = { outputId: string; practice: Practice; names: Map<string, string> 
 /**
  * Practising (engine/docs/practice.md): one question at a time, picked by
  * the engine, with its feedback at once. It starts when the person says so,
- * shows that questions are being written while there is none, and ends the
+ * shows that questions are being written while there is none, says once a
+ * visit when its questions are used up and goes on if told to, and ends the
  * day with when the next ones come back, or going on without waiting.
  */
 export function Practise({ outputId, practice, names, active = true, here, aboutHere, onOpenCite, complete }: Props) {
@@ -228,7 +229,14 @@ export function Practise({ outputId, practice, names, active = true, here, about
         <>
           <h3 className="prc-says">{t("practise.stuck")}</h3>
           <p className="prc-quiet">{now.problem ?? t("practise.stuckWhy")}</p>
-          {go(t("practise.tryAgain"), () => client.practiceNext(outputId, true))}
+          {go(t("practise.tryAgain"), () => client.practiceNext(outputId, "make"))}
+        </>
+      )}
+      {now.state === "full" && (
+        <>
+          <h3 className="prc-says">{t("practise.full")}</h3>
+          <p className="prc-quiet">{t("practise.fullWhy")}</p>
+          {go(t("practise.keepGoing"), () => client.practiceNext(outputId, "more"))}
         </>
       )}
       {now.state === "waiting" && (

@@ -255,6 +255,10 @@ export class OutputRepository {
     await run(this.ctx.db, "UPDATE outputs SET payload_json = ?, citations_json = ?, title = ?, updated_at = ? WHERE id = ?", toJson(withoutRemotePictures(change.payload)), toJson(change.citations), change.title, this.ctx.now(), id);
   }
 
+  async setSettings(id: string, settings: Settings): Promise<void> {
+    await run(this.ctx.db, "UPDATE outputs SET settings_json = ?, updated_at = ? WHERE id = ?", toJson(settings), this.ctx.now(), id);
+  }
+
   async setCategory(id: string, category: string | null): Promise<void> {
     await run(this.ctx.db, "UPDATE outputs SET category = ?, updated_at = ? WHERE id = ?", category, this.ctx.now(), id);
   }

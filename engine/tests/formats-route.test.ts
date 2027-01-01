@@ -137,6 +137,7 @@ describe("GET /v1/formats", () => {
       ["quiz.timeLimit", [{ value: 0, means: "none", label: "No time limit", description: "Take as long as you need." }]],
       ["audio.minutes", [{ value: 0, means: "auto", label: "Fit to the brief", description: "Timed when it is written, as long as the brief and the sources need." }]],
       ["guide.pages", [{ value: 0, means: "auto", label: "Fit to the brief", description: "Sized when it is written, as long as the brief and the sources need." }]],
+      ["practice.batchesPerVisit", [{ value: 0, means: "none", label: "No limit", description: "Your agent keeps writing questions for as long as you answer." }]],
     ]);
     // Each special value is a value the setting accepts, and the planner reads what it means.
     expect(parseQuizSettings({ questions: 0 }).ok).toBe(true);

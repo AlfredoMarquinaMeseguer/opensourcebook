@@ -208,7 +208,7 @@ function listedOutput(deps: EngineDeps, output: PlacedOutput): Record<string, un
   };
 }
 
-function fullOutput(deps: EngineDeps, output: PlacedOutput): Record<string, unknown> {
+export function fullOutput(deps: EngineDeps, output: PlacedOutput): Record<string, unknown> {
   return {
     ...listedOutput(deps, output),
     ...(output.archivedAt ? { archivedAt: output.archivedAt } : {}),

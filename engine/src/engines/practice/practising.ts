@@ -2,8 +2,9 @@
  * Asking and answering in a practice (engine/docs/practice.md, "Practising"):
  * reads the log, lets the practice's rule say where each concept stands,
  * keeps the question picked until it is answered, and starts a batch of new
- * ones when none was written for what should be asked next. Nothing starts
- * until the person begins; from then on, more are written only as they answer.
+ * ones shortly before those written run out. Nothing starts until the person
+ * begins; from then on, more are written only as they answer, and only so
+ * many in one visit before they are asked whether to go on.
  */
 import { failureWords, waitingWords } from "../../jobs/failure-words";
 import type { GenerationJob, GenerationJobStore } from "../../jobs/types";
@@ -18,7 +19,8 @@ import { PRACTICE_BATCH_JOB } from "./batch-maker";
 import { BATCH_QUESTIONS, type PracticePayload } from "./contract";
 import { DEFAULT_RULE, progressionRule } from "./progression/registry";
 import { defaultsOf, type PracticeEvent, type Standing, type UnitState } from "./progression/rule";
-import { ahead, groundOf, pick, PICK_DEFAULTS, standings, type BankQuestion, type Course, type PickParams } from "./pick";
+import { practiceSettingsOf } from "./settings";
+import { ahead, groundOf, pick, PICK_DEFAULTS, standings, writtenAhead, type BankQuestion, type Course, type PickParams } from "./pick";
 
 export interface PractisingDeps {
   repos: Pick<StudioRepositories, "practice">;
@@ -34,11 +36,12 @@ export type PracticeOutput = Output<PracticePayload>;
 /**
  * `new`: not begun. `ready`: there is something to ask. `ask`: `question` is
  * open. `making`: questions are being written and none fits yet. `stuck`:
- * none could be written, `problem` says why. `waiting`: every concept left is
+ * none could be written, `problem` says why. `full`: what is written in one
+ * visit was all answered, and more waits for the person's word. `waiting`: every concept left is
  * waiting for its next day, `dueAt`. `learned`: every concept is. `empty`:
  * every concept is turned off.
  */
-export type PractisingState = "new" | "ready" | "ask" | "making" | "stuck" | "waiting" | "learned" | "empty";
+export type PractisingState = "new" | "ready" | "ask" | "making" | "stuck" | "full" | "waiting" | "learned" | "empty";
 
 export interface PractisingView {
   state: PractisingState;
@@ -64,13 +67,20 @@ export async function lookAt(deps: PractisingDeps, output: PracticeOutput): Prom
   return view(now, making ? "making" : "ready");
 }
 
+export interface Asking {
+  /** The client's own id for this visit: what is written without asking is counted in it. */
+  visit: string;
+  /** The person asked for more: `make` after a try that failed, `more` once the visit was `full`. */
+  asked?: "make" | "more";
+}
+
 /**
  * The next question: the one picked already, else a new pick, which is kept.
- * When none was written for what is wanted first, a batch is started, once
- * the person has answered enough since the last one. `make` starts one
- * whatever happened to the last: the person asked.
+ * A batch is started when those written are about to run out, once the person
+ * has answered enough since the last one and while the visit is not full.
+ * When they asked for it, one is started whatever happened to the last.
  */
-export async function nextQuestion(deps: PractisingDeps, output: PracticeOutput, make = false): Promise<PractisingView> {
+export async function nextQuestion(deps: PractisingDeps, output: PracticeOutput, { visit, asked }: Asking): Promise<PractisingView> {
   await deps.repos.practice.begin(output.id, DEFAULT_RULE.id, { rule: defaultsOf(DEFAULT_RULE.params), pick: { ...PICK_DEFAULTS } });
   const now = await read(deps, output);
   const over = overIn(now);
@@ -80,13 +90,18 @@ export async function nextQuestion(deps: PractisingDeps, output: PracticeOutput,
 
   const picked = pick(now.course, now.ready.map(bankQuestion), now.states, now.events);
   const question = now.ready.find((entry) => entry.id === picked.question?.id);
-  const going = isGoing(deps, now.job);
-  if (!picked.exact && !going && (make || mayWriteMore(now, question !== undefined))) Object.assign(now, await startBatch(deps, output, now));
+  let full = false;
+  if (!isGoing(deps, now.job)) {
+    const wants = asked ? !picked.exact : mayWriteMore(now, question !== undefined) && (!picked.exact || runsOutSoon(now));
+    full = wants && !asked && (await isFull(deps, output, visit));
+    // Trying again after one that failed stands in for it, and is not counted twice.
+    if (wants && !full) Object.assign(now, await startBatch(deps, output, now, asked === "make" ? {} : { visit, continued: asked === "more" }));
+  }
   if (question) {
     await deps.repos.practice.setCurrent(output.id, question.id);
     return view(now, "ask", question);
   }
-  return view(now, isGoing(deps, now.job) ? "making" : "stuck");
+  return view(now, isGoing(deps, now.job) ? "making" : full ? "full" : "stuck");
 }
 
 /** Keeps an answer, or that the question was skipped. Undefined when there is no such question; `unanswered` when the response holds no answer. */
@@ -103,9 +118,9 @@ export async function answerQuestion(deps: PractisingDeps, output: PracticeOutpu
 }
 
 /** Goes on without waiting for the next day: every concept that is waiting is due now, for one sitting. With nothing waiting it does nothing. */
-export async function continueNow(deps: PractisingDeps, output: PracticeOutput): Promise<PractisingView> {
+export async function continueNow(deps: PractisingDeps, output: PracticeOutput, visit: string): Promise<PractisingView> {
   if (overIn(await read(deps, output)) === "waiting") await deps.repos.practice.addSkip(output.id);
-  return nextQuestion(deps, output);
+  return nextQuestion(deps, output, { visit });
 }
 
 interface Now {
@@ -176,11 +191,41 @@ function mayWriteMore(now: Now, hasOther: boolean): boolean {
   return since >= (hasOther ? Math.ceil(BATCH_QUESTIONS / 2) : 1);
 }
 
-async function startBatch(deps: PractisingDeps, output: PracticeOutput, now: Now): Promise<{ batch?: PracticeBatch; job?: GenerationJob }> {
+/** Whether this visit has all the batches the person's setting gives it. Once they kept going, it has no limit. */
+async function isFull(deps: PractisingDeps, output: PracticeOutput, visit: string): Promise<boolean> {
+  const { batchesPerVisit } = practiceSettingsOf(output.settings);
+  if (batchesPerVisit === 0) return false;
+  const so = await deps.repos.practice.visit(output.id, visit);
+  return so.batches >= batchesPerVisit && !so.continued;
+}
+
+/** How long an answer is taken to need while there is nothing to tell it from. */
+const ANSWER_MS = 30_000;
+/** How many of the last answers say how fast this person is. */
+const PACE_ANSWERS = 20;
+
+/**
+ * Whether the questions written would run out before a new batch is there:
+ * as many as this person answers in the time the last one took, and one more.
+ */
+function runsOutSoon(now: Now): boolean {
+  const took = now.job?.startedAt && now.job.finishedAt ? Date.parse(now.job.finishedAt) - Date.parse(now.job.startedAt) : undefined;
+  const lead = took === undefined ? BATCH_QUESTIONS / 2 : Math.min(BATCH_QUESTIONS, Math.ceil(took / answerMs(now.answers)) + 1);
+  return writtenAhead(now.course, now.ready.map(bankQuestion), now.events, now.at) <= lead;
+}
+
+/** The usual time from one answer to the next: the middle one, so a break between two does not count. */
+function answerMs(answers: readonly PracticeAnswer[]): number {
+  const times = answers.slice(-PACE_ANSWERS - 1).map((answer) => Date.parse(answer.answeredAt));
+  const gaps = times.slice(1).map((time, index) => time - times[index]!).sort((a, b) => a - b);
+  return Math.max(1_000, gaps[Math.floor(gaps.length / 2)] ?? ANSWER_MS);
+}
+
+async function startBatch(deps: PractisingDeps, output: PracticeOutput, now: Now, counts: { visit?: string; continued?: boolean }): Promise<{ batch?: PracticeBatch; job?: GenerationJob }> {
   const targets = ahead(now.course, now.ready.map(bankQuestion), now.events, now.at, BATCH_QUESTIONS).map(({ concept, track, level, concepts, links }) => ({ concept, track, level, concepts, links }));
   if (targets.length === 0) return {};
   const number = (now.batch?.number ?? 0) + 1;
-  const batch = await deps.repos.practice.addBatch(output.id, number, targets);
+  const batch = await deps.repos.practice.addBatch(output.id, number, targets, counts.visit, counts.continued);
   if (!batch) {
     // Another window began it first.
     const theirs = await deps.repos.practice.lastBatch(output.id);

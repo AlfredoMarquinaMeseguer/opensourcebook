@@ -415,6 +415,8 @@ export interface SettingFieldBase {
   key: string;
   label: string;
   help?: string;
+  /** The heading it is shown under, with the others that name the same one, in sentence case. Absent: under none. */
+  group?: string;
   /** Set by Open Sourcebook itself (quick mode, the planner); clients do not show it. */
   hidden?: boolean;
   /**

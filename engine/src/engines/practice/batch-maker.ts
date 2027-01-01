@@ -31,7 +31,7 @@ import { PRACTICE_QUESTION_LIMITS, type PracticeCite, type PracticeConcept, type
 import { linkType } from "./graph/link-types";
 import type { PracticeLevel } from "./progression/rule";
 import { DEFAULT_RULE, progressionRule } from "./progression/registry";
-import { parsePracticeSettings, type PracticeSettings } from "./settings";
+import { practiceSettingsOf, type PracticeSettings } from "./settings";
 import { askedTrack } from "./tracks";
 
 /** The kind of job that writes a batch. */
@@ -100,7 +100,7 @@ export class PracticeBatchRunner implements JobRunner {
       finished: false,
       keep: (question) => repos.practice.addQuestion(output.id, question),
     };
-    if (leftIn(work).length > 0) await this.turn(run, work, settingsOf(output.settings), { ...(output.nodeId ? { nodeId: output.nodeId } : {}), title: output.title, ...(project ? { projectTitle: project.title } : {}) });
+    if (leftIn(work).length > 0) await this.turn(run, work, practiceSettingsOf(output.settings), { ...(output.nodeId ? { nodeId: output.nodeId } : {}), title: output.title, ...(project ? { projectTitle: project.title } : {}) });
   }
 
   private async turn(run: JobRun, work: BatchWork, settings: PracticeSettings, place: { nodeId?: string; title: string; projectTitle?: string }): Promise<void> {
@@ -316,8 +316,3 @@ const finishQuestions: WorkTool<BatchWork> = {
     return { text: "The questions are kept. End your turn now." };
   },
 };
-
-function settingsOf(raw: unknown): PracticeSettings {
-  const parsed = parsePracticeSettings(raw);
-  return parsed.ok ? parsed.settings : {};
-}

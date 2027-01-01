@@ -18,7 +18,7 @@ import { linkIsOn, loopWith, sameLink } from "../src/engines/practice/graph/grap
 import { linkType, linkTypes } from "../src/engines/practice/graph/link-types";
 import { checkConcept, checkInventory, checkLink, createAgentPracticeMaker, type CheckWork } from "../src/engines/practice/inventory-maker";
 import { baseWords, linkedGroups, nameNotes, repeatedTerms, reviewInventory, topicsWithoutTheirIdea } from "../src/engines/practice/review";
-import { parsePracticeSettings, type PracticeSettings } from "../src/engines/practice/settings";
+import { parsePracticeSettings, PRACTICE_DEFAULTS, type PracticeSettings } from "../src/engines/practice/settings";
 import { ownerIdForToken } from "../src/http";
 import { handleRequest } from "../src/index";
 import { InMemoryUsageSink } from "../src/providers/usage";
@@ -69,7 +69,7 @@ function definition(connector: FakeConnector) {
 function context(sources = [source()], checkpoint = memoryCheckpoint()): EngineContext<PracticeSettings> {
   return {
     jobId: "job-practice-1",
-    node: { id: "node-1", type: "practice", title: "Motion", prompt: "", settings: {} },
+    node: { id: "node-1", type: "practice", title: "Motion", prompt: "", settings: PRACTICE_DEFAULTS },
     sources,
     assumes: [],
     inputs: [],
@@ -99,7 +99,8 @@ describe("the practice shape in the registry", () => {
   it("registers last, with its own words", () => {
     const registry = createDefaultRegistry({ practice: { makers: [createAgentPracticeMaker({ work: agentWork(new FakeConnector(async () => ({ ok: true }))) })] } });
     expect(registry.views().at(-1)).toMatchObject({ id: "practice", label: "practice", plural: "practices", colorSlot: 6, icon: "layers" });
-    expect(registry.descriptor("practice")!.settings.map((field) => field.key)).toEqual(["agent"]);
+    expect(registry.descriptor("practice")!.settings.map((field) => field.key)).toEqual(["batchesPerVisit", "agent"]);
+    expect(registry.descriptor("practice")).toMatchObject({ defaults: { batchesPerVisit: 3 }, settings: [{ group: "Study pace" }, {}] });
   });
 
   it("is not ready, and says why, when no agent is connected", () => {
@@ -108,9 +109,11 @@ describe("the practice shape in the registry", () => {
     expect(registry.problem("practice")).toMatch(/your own agent/);
   });
 
-  it("takes only who makes it as a setting", () => {
-    expect(parsePracticeSettings(undefined)).toEqual({ ok: true, settings: {} });
-    expect(parsePracticeSettings({ agent: "agent:codex:gpt-5", effort: "high" })).toEqual({ ok: true, settings: { agent: "agent:codex:gpt-5", effort: "high" } });
+  it("takes who makes it and how many rounds a visit has as settings", () => {
+    expect(parsePracticeSettings(undefined)).toEqual({ ok: true, settings: { batchesPerVisit: 3 } });
+    expect(parsePracticeSettings({ agent: "agent:codex:gpt-5", effort: "high" })).toEqual({ ok: true, settings: { batchesPerVisit: 3, agent: "agent:codex:gpt-5", effort: "high" } });
+    for (const batchesPerVisit of [0, 1, 20]) expect(parsePracticeSettings({ batchesPerVisit })).toEqual({ ok: true, settings: { batchesPerVisit } });
+    for (const batchesPerVisit of [-1, 21, 1.5, "3", null]) expect(parsePracticeSettings({ batchesPerVisit })).toMatchObject({ ok: false, issues: [{ path: "$.batchesPerVisit" }] });
     expect(parsePracticeSettings({ concepts: 12 })).toMatchObject({ ok: false, issues: [{ code: "unknown_key" }] });
   });
 });
@@ -229,7 +232,7 @@ describe("an inventory made by the person's agent", () => {
     expect(practice.linkTypes).toEqual([{ id: "prerequisite-of", label: "is needed for", directed: true }, { id: "contrasts-with", label: "contrasts with", directed: false }]);
     expect(result.output.citations.map((cite) => cite.anchor)).toEqual(["concepts[0]", "concepts[0].method", "concepts[1]", "concepts[2]", "links[0]", "links[1]"]);
     const made = definition(connector);
-    expect(made.describeMade!(practice, {})).toEqual(["3 concepts", "2 links"]);
+    expect(made.describeMade!(practice, PRACTICE_DEFAULTS)).toEqual(["3 concepts", "2 links"]);
     expect(made.size!(practice)).toEqual({ count: 3, unit: "concepts" });
     expect(made.glimpse!(practice)).toEqual({ text: "Speed, Acceleration, Velocity" });
   });

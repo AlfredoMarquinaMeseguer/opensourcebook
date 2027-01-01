@@ -18,7 +18,8 @@ export interface ShapeSettingsProps {
 /**
  * The settings of one shape, drawn from its descriptor alone: the make sheet
  * and a plan item show the same thing. Who makes it is the Made by box's,
- * so agent fields are left out here. Nothing here knows a shape.
+ * so agent fields are left out here. Fields that name a heading (`group`)
+ * are drawn together under it. Nothing here knows a shape.
  */
 export function ShapeSettings({ format, settings, onChange }: ShapeSettingsProps) {
   const fields = visibleFields(format, settings).filter((f) => f.kind !== "agent");
@@ -28,24 +29,36 @@ export function ShapeSettings({ format, settings, onChange }: ShapeSettingsProps
   // A toggle that other fields are shown under (the descriptor's `showWhen`) draws as one box with them.
   const groups = new Set(fields.filter((f) => f.kind === "toggle" && format.settings.some((d) => d.kind !== "agent" && !d.hidden && d.showWhen?.key === f.key)).map((f) => f.key));
   const under = (f: SettingField) => !!f.showWhen && groups.has(f.showWhen.key);
+  const drawn = (list: SettingField[]) =>
+    list.map((field) =>
+      under(field) ? null : groups.has(field.key) ? (
+        <div key={field.key} className="ss-group">
+          {draw(field)}
+          {fields
+            .filter((d) => d.showWhen?.key === field.key)
+            .map((d) => (
+              <div key={d.key} className="ss-group-in">
+                {draw(d)}
+              </div>
+            ))}
+        </div>
+      ) : (
+        draw(field)
+      ),
+    );
   return (
     <div className="ss">
-      {fields.map((field) =>
-        under(field) ? null : groups.has(field.key) ? (
-          <div key={field.key} className="ss-group">
-            {draw(field)}
-            {fields
-              .filter((d) => d.showWhen?.key === field.key)
-              .map((d) => (
-                <div key={d.key} className="ss-group-in">
-                  {draw(d)}
-                </div>
-              ))}
-          </div>
-        ) : (
-          draw(field)
-        ),
-      )}
+      {fields.map((field, index) => {
+        if (!field.group) return drawn([field]);
+        // A heading stands where its first field is, with all of its fields.
+        if (fields.findIndex((other) => other.group === field.group) !== index) return null;
+        return (
+          <section key={`group ${field.group}`} className="ss-sec" aria-label={field.group}>
+            <h3 className="ss-head">{field.group}</h3>
+            <div className="ss">{drawn(fields.filter((other) => other.group === field.group))}</div>
+          </section>
+        );
+      })}
     </div>
   );
 }

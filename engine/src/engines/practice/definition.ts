@@ -12,7 +12,7 @@ import { MakerRegistry, MakersEngine, OPEN_PICK, type ItemMaker, type MadeBluepr
 import { practiceAnchor } from "./anchor";
 import { PRACTICE_SCHEMA_VERSION, type PracticePayload } from "./contract";
 import { editPractice } from "./edit";
-import { parsePracticeSettings, type PracticeSettings } from "./settings";
+import { parsePracticeSettings, PRACTICE_DEFAULTS, PRACTICE_FIELDS, type PracticeSettings } from "./settings";
 
 export interface PracticeDefinitionOptions {
   /** Its makers (the person's own agent). With none, nothing here can make one. */
@@ -34,8 +34,8 @@ function practiceDescriptor(makers: MakerRegistry<PracticeSettings, PracticePayl
     about:
       "The concepts the sources teach, each with its cite and grouped by topic, and how they connect, which the person looks through, turning off what they do not need and rejecting a link that is wrong. Then it asks about them, one question at a time over several days: easy ones first, harder as each concept is got right, until it is learned. Nothing it asks has to be calculated. Suits getting to know all of a course or a chapter well over days or weeks; for one check with a score, or practising problems, use a quiz, and for recalling terms and facts, flashcards.",
     blurb: "questions on every concept until you know it",
-    settings: pick,
-    defaults: pick.some((field) => field.key === "maker") ? { maker: OPEN_PICK } : {},
+    settings: [...PRACTICE_FIELDS, ...pick],
+    defaults: { ...PRACTICE_DEFAULTS, ...(pick.some((field) => field.key === "maker") ? { maker: OPEN_PICK } : {}) },
   };
 }
 
@@ -56,13 +56,17 @@ export function createPracticeDefinition(options: PracticeDefinitionOptions = {}
       return "maker" in resolved ? resolved.maker.estimateCost(input) : { unpriced: true, basis: "nothing here can make a practice" };
     },
     settle: (settings, input) => ({ ...makers.settle(settings), ...makers.settleAgent("practice", settings, input.picks) }),
-    describe: (settings) => [makers.labelFor(settings) ?? "No maker set up here", "As many concepts as the sources teach"],
+    describe: (settings) => [makers.labelFor(settings) ?? "No maker set up here", "As many concepts as the sources teach", roundsLine(settings.batchesPerVisit)],
     describeMade: (practice) => [counted(practice?.concepts, "concept"), counted(practice?.links, "link")],
     glimpse: practiceGlimpse,
     size: (practice) => (Array.isArray(practice?.concepts) ? countSize(practice.concepts.length, "concept", "concepts") : undefined),
     describeAnchor: practiceAnchor,
     edit: editPractice,
   };
+}
+
+function roundsLine(rounds: number): string {
+  return rounds === 0 ? "No limit on questions per visit" : `${rounds} round${rounds === 1 ? "" : "s"} of questions per visit`;
 }
 
 function counted(list: unknown, word: string): string {

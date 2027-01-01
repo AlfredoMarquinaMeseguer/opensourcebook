@@ -5,6 +5,8 @@
 .ss { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: 14px var(--space-12); align-items: start; }
 .ss-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ss-field.wide { grid-column: 1 / -1; }
+.ss-sec { grid-column: 1 / -1; min-width: 0; }
+.ss-head { margin: 0 0 var(--space-8); font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 700; color: var(--text); }
 .ss-lbl { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--mutedText); }
 .ss-help { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
 .ss-off { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--mutedText); }

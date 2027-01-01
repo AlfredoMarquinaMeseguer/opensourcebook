@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import type { ApiClient } from "../api/client";
-import type { JsonObject, Output, Practising } from "../api/types";
+import type { FormatDescriptor, JsonObject, Output, Practising } from "../api/types";
 import { Ctx } from "../app/context";
 import { now } from "../test/fakeEngine";
 import { PracticePlayer } from "./PracticePlayer";
@@ -25,9 +25,23 @@ function output(p: JsonObject = payload): Output {
   return { id: "o1", type: "practice", title: "Motion", schemaVersion: 1, createdAt: now, updatedAt: now, payload: p, citations: [], sources: [] } as unknown as Output;
 }
 
-function draw(props: Partial<PlayerProps> = {}, client?: Partial<ApiClient>) {
+const format: FormatDescriptor = {
+  id: "practice",
+  label: "practice",
+  plural: "practices",
+  colorSlot: 6,
+  icon: "layers",
+  ready: true,
+  settings: [
+    { key: "batchesPerVisit", label: "Rounds of questions per visit", group: "Study pace", kind: "number", min: 0, max: 20, step: 1, specialValues: [{ value: 0, means: "none", label: "No limit" }] },
+    { key: "agent", label: "Agent & model", kind: "agent", role: "make" },
+  ],
+  defaults: { batchesPerVisit: 3 },
+};
+
+function draw(props: Partial<PlayerProps> = {}, client?: Partial<ApiClient>, formats: FormatDescriptor[] = []) {
   const all: PlayerProps = { output: output(), finish: null, sources: [{ id: "s1", name: "Motion notes" }], go: vi.fn(), ...props };
-  const wrap = (node: ReactNode) => (client ? <Ctx.Provider value={{ client: client as ApiClient, formats: [], edgeKinds: [], refreshInbox: () => undefined }}>{node}</Ctx.Provider> : node);
+  const wrap = (node: ReactNode) => (client ? <Ctx.Provider value={{ client: client as ApiClient, formats, edgeKinds: [], refreshInbox: () => undefined }}>{node}</Ctx.Provider> : node);
   return render(<MemoryRouter>{wrap(<PracticePlayer {...all} />)}</MemoryRouter>);
 }
 
@@ -39,6 +53,31 @@ async function drawConcepts(props: Partial<PlayerProps>, client: Partial<ApiClie
 }
 
 describe("PracticePlayer", () => {
+  it("changes its settings in a tab of their own, under their heading, starting from what is kept", async () => {
+    const practice = vi.fn(async () => ({ state: "new", levels: [], standings: [] }) as Practising);
+    const practiceSettings = vi.fn().mockRejectedValueOnce(new Error("No connection.")).mockResolvedValue({ ...output(), settings: { batchesPerVisit: 4, agent: "agent" } });
+    draw({ output: { ...output(), settings: { agent: "agent" } } as Output }, { practice, practiceSettings }, [format]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Practise", "Concepts: 3 of 3 on", "Links: 1 of 1 on", "Settings"]);
+    await userEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    const pace = screen.getByRole("region", { name: "Study pace" });
+    expect(within(pace).getByText("3")).toBeInTheDocument();
+    expect(screen.queryByText("Agent & model")).toBeNull();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await userEvent.click(within(pace).getByRole("button", { name: "More" }));
+    await userEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No connection.");
+    expect(within(pace).getByText("4")).toBeInTheDocument();
+    await userEvent.click(save);
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(practiceSettings.mock.calls).toEqual([["o1", { batchesPerVisit: 4 }], ["o1", { batchesPerVisit: 4 }]]);
+    expect(save).toBeDisabled();
+    // Back to the default is sent as its number, not left out.
+    await userEvent.click(within(pace).getByRole("button", { name: "Less" }));
+    await userEvent.click(save);
+    expect(practiceSettings).toHaveBeenLastCalledWith("o1", { batchesPerVisit: 3 });
+  });
+
   it("shows the concepts under their topics, and opens one to its cites, its method and its links", async () => {
     const here = vi.fn();
     const onOpenCite = vi.fn();

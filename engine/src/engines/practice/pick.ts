@@ -106,34 +106,55 @@ export function pick(course: Course, bank: readonly BankQuestion[], states: read
 }
 
 /**
- * What to write next: the questions the person will meet if they get each one
- * right, less those already written. When that runs out for the day it goes on
- * into the next sitting, so the next day, or going on without waiting, starts
- * with questions ready.
+ * What the person will meet if they get each one right, with the question
+ * written for it when there is one. When that runs out for the day it goes on
+ * into the next sitting, and ends there.
  */
-export function ahead(course: Course, bank: readonly BankQuestion[], events: readonly PracticeEvent[], now: number, size: number): WrittenFor[] {
+function* meets(course: Course, bank: readonly BankQuestion[], events: readonly PracticeEvent[], now: number): Generator<{ target: WrittenFor; question?: BankQuestion }> {
   const log = [...events];
   const left = [...bank];
-  const out: WrittenFor[] = [];
   let waited = false;
-  // Each step is one question met; a full bank is walked through, and no further than it could hold.
-  for (let steps = left.length + size + 1; steps > 0 && out.length < size; steps -= 1) {
+  for (;;) {
     const states = standings(course, log, now);
     const answers = answersOf(log);
-    const target = wanted(course, states, answers)[0];
-    if (!target) {
-      if (waited) break;
+    const first = wanted(course, states, answers)[0];
+    if (!first) {
+      if (waited) return;
       waited = true;
       log.push({ kind: "continue", at: now });
       continue;
     }
-    const next = { ...target, ...chooseSet(target, course.ground, states, answers, course.pickParams) };
-    const written = left.findIndex((question) => isFor(question, next));
+    const target = { ...first, ...chooseSet(first, course.ground, states, answers, course.pickParams) };
+    const written = left.findIndex((question) => isFor(question, target));
     const question = written >= 0 ? left.splice(written, 1)[0] : undefined;
-    if (!question) out.push(next);
-    log.push({ kind: "answer", at: now, track: next.track, level: next.level, target: next.concept, concepts: next.concepts, links: next.links, questionKind: question?.kind ?? "", outcome: "right", paired: false });
+    yield { target, ...(question ? { question } : {}) };
+    log.push({ kind: "answer", at: now, track: target.track, level: target.level, target: target.concept, concepts: target.concepts, links: target.links, questionKind: question?.kind ?? "", outcome: "right", paired: false });
+  }
+}
+
+/**
+ * What to write next: what the person will meet, less what is written
+ * already, so the next day, or going on without waiting, starts with
+ * questions ready.
+ */
+export function ahead(course: Course, bank: readonly BankQuestion[], events: readonly PracticeEvent[], now: number, size: number): WrittenFor[] {
+  const out: WrittenFor[] = [];
+  if (size <= 0) return out;
+  for (const { target, question } of meets(course, bank, events, now)) {
+    if (!question) out.push(target);
+    if (out.length >= size) break;
   }
   return out;
+}
+
+/** How many questions the person will meet before one that is not written; Infinity when all of them are. */
+export function writtenAhead(course: Course, bank: readonly BankQuestion[], events: readonly PracticeEvent[], now: number): number {
+  let count = 0;
+  for (const { question } of meets(course, bank, events, now)) {
+    if (!question) return count;
+    count += 1;
+  }
+  return Infinity;
 }
 
 function isFor(question: BankQuestion, wantedFor: WrittenFor): boolean {

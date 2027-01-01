@@ -1,4 +1,5 @@
-import type { Json, JsonObject } from "../api/types";
+import type { FormatDescriptor, Json, JsonObject } from "../api/types";
+import { visibleFields } from "../plan/planModel";
 import type { Cite } from "./blockData";
 
 /** One concept of a practice (engine/docs/practice.md, "Concept"). */
@@ -64,4 +65,10 @@ export function asPractice(payload: JsonObject | undefined): Practice {
 /** A link counts when it was not rejected and neither concept is off. */
 export function linkIsOn(link: ConceptLink): boolean {
   return link.active && link.from.active && link.to.active;
+}
+
+/** The shape with only what a made practice can still change: who made it is settled. */
+export function changeable(format: FormatDescriptor | undefined): FormatDescriptor | undefined {
+  const settings = visibleFields(format).filter((field) => field.kind !== "agent" && field.key !== "maker");
+  return format && settings.length > 0 ? { ...format, settings } : undefined;
 }
