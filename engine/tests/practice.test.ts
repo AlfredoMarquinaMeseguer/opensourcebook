@@ -17,6 +17,7 @@ import { editPractice } from "../src/engines/practice/edit";
 import { linkIsOn, loopWith, sameLink } from "../src/engines/practice/graph/graph";
 import { linkType, linkTypes } from "../src/engines/practice/graph/link-types";
 import { checkConcept, checkInventory, checkLink, createAgentPracticeMaker, type CheckWork } from "../src/engines/practice/inventory-maker";
+import { baseWords, linkedGroups, nameNotes, repeatedTerms, reviewInventory, topicsWithoutTheirIdea } from "../src/engines/practice/review";
 import { parsePracticeSettings, type PracticeSettings } from "../src/engines/practice/settings";
 import { ownerIdForToken } from "../src/http";
 import { handleRequest } from "../src/index";
@@ -201,6 +202,7 @@ describe("an inventory made by the person's agent", () => {
       answers.links = await agent.call("link_concepts", { links: [needs, contrast, { ...contrast, from: "Velocity", to: "Speed" }] });
       answers.changed = await agent.call("write_concepts", { concepts: [{ ...velocity, id: "c3", detail: "Speed in a given direction." }] });
       answers.read = await agent.call("read_inventory", {});
+      await agent.call("finish_inventory", { title: "Motion", about: "Speed and what builds on it." });
       answers.finish = await agent.call("finish_inventory", { title: "Motion", about: "Speed and what builds on it." });
       return { ok: true };
     });
@@ -256,6 +258,7 @@ describe("an inventory made by the person's agent", () => {
       removed = (await agent.call("remove_from_inventory", { id: "c2" })).text;
       missing = await agent.call("remove_from_inventory", { id: "c2" });
       await agent.call("finish_inventory", { title: "Motion", about: "Speed." });
+      await agent.call("finish_inventory", { title: "Motion", about: "Speed." });
       return { ok: true };
     });
     const result = await runEngine(definition(connector), context());
@@ -269,7 +272,8 @@ describe("an inventory made by the person's agent", () => {
     let answer = "";
     const connector = new FakeConnector(async (agent) => {
       answer = (await agent.call("write_concepts", { concepts: many })).text;
-      await agent.call("finish_inventory", { title: "Motion", about: "Many ideas." });
+      // What may be missing is said a part at a time, and never twice.
+      for (let asks = 0; asks < 20 && (await agent.call("finish_inventory", { title: "Motion", about: "Many ideas." })).isError; asks++);
       return { ok: true };
     });
     const result = await runEngine(definition(connector), context());
@@ -288,11 +292,93 @@ describe("an inventory made by the person's agent", () => {
     const goesOn = new FakeConnector(async (agent) => {
       read = (await agent.call("read_inventory")).text;
       await agent.call("finish_inventory", { title: "Motion", about: "Speed." });
+      await agent.call("finish_inventory", { title: "Motion", about: "Speed." });
       return { ok: true };
     });
     const result = await runEngine(definition(goesOn), context([source()], checkpoint));
     expect(read).toContain("c1 · Speed");
     expect(result.output.payload.concepts).toHaveLength(1);
+  });
+});
+
+describe("what an inventory may be missing", () => {
+  const concept = (id: string, name: string, group = "Motion", detail = "What it is.") => ({ id, name, group, detail });
+
+  it("is a base idea that others only mention or join to something", () => {
+    const concepts = [concept("c1", "Speed and distance"), concept("c2", "Average speed"), concept("c3", "Acceleration", "Motion", "How quickly speeds change.")];
+    expect(baseWords(concepts)).toEqual([{ word: "speed", concepts: 3 }]);
+    expect(baseWords([...concepts, concept("c4", "Speed")])).toEqual([]);
+  });
+
+  it("is the idea a topic is named after, whatever its plural and accents", () => {
+    const concepts = [concept("c1", "Ohm's law", "Résistances"), concept("c2", "Volt", "Unit (SI)")];
+    expect(topicsWithoutTheirIdea(concepts)).toEqual([{ group: "Résistances", words: ["résistances"] }, { group: "Unit (SI)", words: ["unit"] }]);
+    expect(topicsWithoutTheirIdea([...concepts, concept("c3", "Resistance (R)", "Résistances"), concept("c4", "Unit", "Unit (SI)")])).toEqual([]);
+  });
+
+  it("is a term the sources keep using, such as the other half of a pair", () => {
+    const texts = ["Average speed is one thing.", "Instant speed is another.", "The instant speed, again.", "Instant speeds vary.", "An instant speed: now.", "Instant speed at last.", "Four words here only, four words here only."].map((text) => ({ text }));
+    expect(repeatedTerms([{ name: "Average speed" }], texts)).toEqual([{ term: "instant speed", passages: 4 }]);
+    expect(repeatedTerms([{ name: "Average speed" }, { name: "Instant speed" }], texts)).toEqual([]);
+    expect(repeatedTerms([{ name: "Mass" }], texts)).toEqual([]);
+  });
+
+  it("is a link for a concept with none, with where the sources name it beside another", () => {
+    const concepts = [concept("c1", "Speed"), concept("c2", "Acceleration"), concept("c3", "Velocity")];
+    const found = reviewInventory({ concepts, links: [{ from: "c1", to: "c2" }] }, passages);
+    expect(found.filter((finding) => finding.kind === "alone").map((finding) => finding.text)).toEqual(['c3 "Velocity": in one sentence with c1 "Speed" (P3)']);
+    expect(reviewInventory({ concepts, links: [{ from: "c1", to: "c2" }] }, passages, found.map((finding) => finding.key))).toEqual([]);
+  });
+
+  it("is what joins separate groups of links", () => {
+    const concepts = ["A", "B", "C", "D", "E", "F"].map((name, index) => concept(`c${index + 1}`, name));
+    const links = [{ from: "c1", to: "c2" }, { from: "c4", to: "c3" }, { from: "c4", to: "c5" }];
+    expect(linkedGroups(concepts, links).map((group) => group.map((entry) => entry.id))).toEqual([["c3", "c4", "c5"], ["c1", "c2"]]);
+    expect(reviewInventory({ concepts, links }, []).find((finding) => finding.kind === "groups")!.text).toContain('3 around c4 "D"');
+  });
+
+  it("is a shorter name, or two concepts where one joins two", () => {
+    expect(nameNotes("Average speed (v)")).toEqual([]);
+    expect(nameNotes("How to work out the speed").join()).toContain("has 6 words");
+    expect(nameNotes("Speed and distance").join()).toContain("joins several things");
+    const checked = checkConcept({ ...speed, name: "Speed and distance" }, checks, []);
+    expect("notes" in checked && checked.notes.join()).toContain("joins several things");
+  });
+
+  it("is said before it is finished, once, and the agent decides", async () => {
+    const answers: { text: string; isError?: boolean }[] = [];
+    const finish = { title: "Motion", about: "Speed." };
+    const connector = new FakeConnector(async (agent) => {
+      await agent.call("write_concepts", { concepts: [acceleration, velocity] });
+      answers.push(await agent.call("finish_inventory", finish));
+      await agent.call("write_concepts", { concepts: [speed] });
+      await agent.call("link_concepts", { links: [needs, contrast] });
+      answers.push(await agent.call("finish_inventory", finish));
+      return { ok: true };
+    });
+    const result = await runEngine(definition(connector), context());
+    expect(answers[0]!.isError).toBe(true);
+    expect(answers[0]!.text).toContain('"Motion" (motion)');
+    expect(answers[0]!.text).toContain("These concepts have no link");
+    expect(answers[1]!.text).toContain("The inventory is finished and kept");
+    expect(result.output.payload.concepts.map((entry) => entry.name)).toContain("Speed");
+  });
+
+  it("can be seen in a long inventory, which is read back as names and then a topic at a time", async () => {
+    const many = Array.from({ length: 200 }, (_, index) => ({ ...velocity, name: `Idea ${index + 1}`, group: index < 100 ? "First" : "Second" }));
+    const reads: { text: string; isError?: boolean }[] = [];
+    const connector = new FakeConnector(async (agent) => {
+      await agent.call("write_concepts", { concepts: many });
+      for (const input of [{}, { group: "second" }, { group: "Third" }]) reads.push(await agent.call("read_inventory", input));
+      return { ok: true };
+    });
+    await runEngine(definition(connector), context()).catch(() => undefined);
+    expect(reads[0]!.text.length).toBeLessThan(16_000);
+    expect(reads[0]!.text).toContain("- c200 · Idea 200");
+    expect(reads[0]!.text).not.toContain("Cites:");
+    expect(reads[1]!.text).toContain("- c101 · Idea 101: Speed with a direction.\n  Cites: P3");
+    expect(reads[1]!.text).not.toContain("- c1 ·");
+    expect(reads[2]).toMatchObject({ isError: true });
   });
 });
 

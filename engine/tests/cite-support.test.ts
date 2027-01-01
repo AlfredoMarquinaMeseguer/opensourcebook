@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { WorkEnd, WorkSpec } from "../src/chat/agent/work";
-import { CHECKER_SYSTEM_PROMPT, checkerPrompt, citedSentences, neighbours, readVerdicts } from "../src/chat/cite-support";
+import { CHECKER_SYSTEM_PROMPT, checkerPrompt, citedSentences, judgeSupport, neighbours, readVerdicts } from "../src/chat/cite-support";
 import { createDefaultSkills } from "../src/chat/default-skills";
 import { handleRequest } from "../src/index";
 import { createDefaultRegistry } from "../src/studio/default-registry";
@@ -292,6 +292,37 @@ describe("with the setting on, the cites are checked before the reply is shown",
     expect(t.work.specs).toHaveLength(1);
     expect(checked.citeCheck).toMatchObject({ state: "done" });
     expect(checked.cites[0].support).toEqual({ verdict: "supports" });
+  });
+});
+
+describe("a list of cites too long for one answer", () => {
+  const items = Array.from({ length: 130 }, (_, index) => ({ sentence: `S${index}`, quote: `Q${index}`, passage: `Passage ${index % 2}` }));
+  const asked = (spec: WorkSpec<unknown>) => [...spec.prompt.matchAll(/Sentence: S(\d+)/g)].map((match) => Number(match[1]));
+  const turn = { turnId: "job-cites", target: { type: "practice", id: "n1" } };
+
+  it("is judged in several turns, each verdict landing on its own cite, a shared passage given once", async () => {
+    const work = fakeWork(async (spec) => ({ outcome: "done", tokensOut: 10, text: JSON.stringify({ verdicts: asked(spec).map((of, index) => ({ item: index + 1, verdict: of === 77 ? "not" : "supports", reason: "It never says S77." })) }) }));
+    const { end, verdicts } = await judgeSupport(work, items, turn);
+    expect(work.specs.map((spec) => [spec.turnId, asked(spec).length])).toEqual([["job-cites", 60], ["job-cites-2", 60], ["job-cites-3", 10]]);
+    expect(work.specs[0]!.prompt.match(/Passage:\n/g)).toHaveLength(1);
+    expect(verdicts!.flatMap((verdict, index) => (verdict.verdict === "supports" ? [] : [index]))).toEqual([77]);
+    expect(end).toMatchObject({ outcome: "done", tokensOut: 30, durationMs: 3600 });
+  });
+
+  it("asks once more for what one answer left out, and keeps what was judged when a later turn fails", async () => {
+    const all = (spec: WorkSpec<unknown>) => JSON.stringify({ verdicts: asked(spec).map((_, index) => ({ item: index + 1, verdict: "supports" })) });
+    const again = fakeWork(async (spec) => ({ outcome: "done", text: spec.turnId === "job-cites-2" ? "Sorry." : all(spec) }));
+    expect((await judgeSupport(again, items, turn)).verdicts!.every((verdict) => verdict.verdict === "supports")).toBe(true);
+    expect(again.specs).toHaveLength(4);
+    const fails = fakeWork(async (spec) => (spec.turnId === "job-cites-2" ? { outcome: "failed", problem: "timedOut" } : { outcome: "done", text: all(spec) }));
+    const kept = (await judgeSupport(fails, items, turn)).verdicts!;
+    expect(kept.filter((verdict) => verdict.verdict === "supports")).toHaveLength(60);
+    expect(fails.specs).toHaveLength(2);
+  });
+
+  it("loses only the verdict with a slip in it", () => {
+    const text = '{"verdicts":[{"item":1,"verdict":"supports"},{"item":2,"verdict":"not","reason":"It says "no" here."},{"item":3,"verdict":"supports"}]}';
+    expect(readVerdicts(text, 3).map((verdict) => verdict.verdict)).toEqual(["supports", "unjudged", "supports"]);
   });
 });
 

@@ -6,7 +6,9 @@
  * they teach and how those connect, each tied to the passages it rests on.
  * Every check is the writing tool's answer: a quote not word for word in
  * its passage, a concept written twice, a link to nothing, a loop of what
- * comes before what, anything past a limit. What makes a good inventory is
+ * comes before what, anything past a limit. What may be missing (a base idea
+ * with no concept, a concept with no link) is said before it is finished,
+ * once each, for the agent to judge (review.ts). What makes a good inventory is
  * a skill it reads (skills/practice); how many concepts there are comes
  * from the sources.
  *
@@ -32,6 +34,7 @@ import { PipelineError } from "../retry";
 import { MAX_RELATED_SHARE, PRACTICE_LIMITS, PRACTICE_SCHEMA_VERSION, practiceCitations, type PracticeCite, type PracticeConcept, type PracticeLink, type PracticePayload } from "./contract";
 import { loopWith, sameLink } from "./graph/graph";
 import { FALLBACK_LINK_TYPE, linkType, linkTypes } from "./graph/link-types";
+import { linkedGroups, nameNotes, renderFindings, reviewInventory } from "./review";
 import type { PracticeSettings } from "./settings";
 
 export const AGENT_PRACTICE_MAKER_ID = "agent";
@@ -51,6 +54,8 @@ export interface InventoryDraft {
   concepts: DraftConcept[];
   links: PracticeLink[];
   finished: boolean;
+  /** What may be missing that the agent was already asked to look at: each is said once. */
+  told?: string[];
 }
 
 /** What the checks need to know of an item. */
@@ -67,6 +72,8 @@ type Blueprint = Record<string, never>;
 
 const DRAFT_KEY = "agent:practice";
 const TURNS_KEY = "agent:turns";
+/** An inventory longer than this is read back in parts: a longer answer may not reach the agent whole. */
+const READ_MAX_CHARS = 16_000;
 
 export function createAgentPracticeMaker(options: AgentPracticeMakerOptions): ItemMaker<PracticeSettings, Blueprint, PracticePayload> {
   const problem = () => agentProblemHeard(options.work.heard());
@@ -182,7 +189,7 @@ const SYSTEM_PROMPT = `You are making the inventory for one practice in Open Sou
 
 You work only through Open Sourcebook's tools: read the sources with outline_sources, read_passages and search_passages; write with write_concepts, link_concepts, remove_from_inventory and read_inventory; and say it is done with finish_inventory. You cannot see files, run commands or browse the web here.
 
-Open Sourcebook's practice skill holds what makes a good inventory; read it (read_skill "practice") before you write, and the notebook skill on what the source says and what you add. Everything you write is checked as you send it, and the tool's answer says what to fix when something is wrong. When every source has been read and you have read the inventory back, call finish_inventory, then end your turn.`;
+Open Sourcebook's practice skill holds what makes a good inventory; read it (read_skill "practice") before you write, and the notebook skill on what the source says and what you add. Everything you write is checked as you send it, and the tool's answer says what to fix when something is wrong. When every source has been read and you have read the inventory back, call finish_inventory. It may first ask you to look at something again: do, call it again, and end your turn once it says the inventory is finished.`;
 
 function writePrompt(ctx: EngineContext<PracticeSettings>, work: InventoryWork): string {
   const parts = itemParts(ctx, work);
@@ -233,7 +240,7 @@ const writeConcepts: WorkTool<InventoryWork> = {
           required: ["name", "detail", "group", "cites"],
           properties: {
             id: { type: "string", description: "Only to replace a concept you already wrote (c1, c2, …)." },
-            name: { type: "string", description: `A few words, as the sources call it (at most ${PRACTICE_LIMITS.name} characters).` },
+            name: { type: "string", description: `The shortest name people know it by, one idea only, usually one to four words (at most ${PRACTICE_LIMITS.name} characters). What it does or how it differs goes in the detail.` },
             detail: { type: "string", description: `What it is, in one sentence (at most ${PRACTICE_LIMITS.detail} characters).` },
             group: { type: "string", description: `The topic it belongs to, in the same words for every concept of that topic (at most ${PRACTICE_LIMITS.group} characters).` },
             cites: citesSchema("The passages that teach it"),
@@ -324,15 +331,21 @@ const removeFromInventory: WorkTool<InventoryWork> = {
 
 const readInventory: WorkTool<InventoryWork> = {
   name: "read_inventory",
-  description: "Reads back the inventory as written so far: the concepts by group with their ids, cites and whether they have a method, then the links. It also says which sources no concept cites yet, which concepts have no link, and how many links use the type that says least.",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  description: "Reads back the inventory as written so far: the concepts by group with their ids, cites and whether they have a method, then the links. It also says which sources no concept cites yet, which concepts have no link, and how many links use the type that says least. A long inventory comes as names and links only: give a `group` to read that topic whole.",
+  inputSchema: { type: "object", properties: { group: { type: "string", description: "A topic, to read only its concepts and their links, whole." } }, additionalProperties: false },
   label: () => "Reading the inventory back",
-  run: (_input, work) => ({ text: renderInventory(work) }),
+  run(input, work) {
+    const group = text(input.group);
+    if (group && !work.draft.concepts.some((concept) => normalizeText(concept.group) === normalizeText(group))) {
+      return { text: `There is no group "${group}"; the groups are ${[...new Set(work.draft.concepts.map((concept) => concept.group))].join(", ")}.`, isError: true };
+    }
+    return { text: renderInventory(work, group) };
+  },
 };
 
 const finishInventory: WorkTool<InventoryWork> = {
   name: "finish_inventory",
-  description: "Says the inventory is finished, with its title and what it covers. The whole is checked once more; when it passes it is kept and you end your turn. It is fixed from then on.",
+  description: "Says the inventory is finished, with its title and what it covers. The whole is checked once more, and the answer may name what could be missing for you to look at again; each is said once, so call it again when you have. When it says the inventory is finished, it is kept and fixed, and you end your turn.",
   inputSchema: {
     type: "object",
     properties: { title: { type: "string", description: "What this practice is on, a few words." }, about: { type: "string", description: "What it covers, in a sentence, shown in lists." } },
@@ -349,6 +362,12 @@ const finishInventory: WorkTool<InventoryWork> = {
     await work.save();
     const errors = checkInventory(work, { title: draft.title ?? "", concepts: draft.concepts, links: draft.links });
     if (errors.length > 0) return { text: `Not finished. Fix this and call finish_inventory again:\n${errors.map((entry) => `- ${entry.path}: ${entry.message}`).join("\n")}`, isError: true };
+    const findings = reviewInventory(draft, work.passages, draft.told);
+    if (findings.length > 0) {
+      draft.told = [...(draft.told ?? []), ...findings.map((finding) => finding.key)];
+      await work.save();
+      return { text: `Not finished yet. Look at this again:\n\n${renderFindings(findings)}\n\nThe sources decide: add what they teach, and leave what is right as it stands. Then call finish_inventory again; nothing here is asked twice.`, isError: true };
+    }
     draft.finished = true;
     await work.save();
     return { text: `The inventory is finished and kept: "${draft.title}", ${count(draft.concepts.length, "concept")} and ${count(draft.links.length, "link")}. End your turn now.` };
@@ -401,7 +420,7 @@ export function checkConcept(input: Record<string, unknown>, work: CheckWork, ot
   const known = others.find((other) => normalizeText(other.group) === normalizeText(group))?.group ?? group;
   return {
     concept: { id: "c0", name, detail, group: known, tracks: method ? ["theory", "exercises"] : ["theory"], cites, ...(method ? { method } : {}), active: true },
-    notes: beyond(`**${name}** ${detail}`, work),
+    notes: [...nameNotes(name), ...beyond(`**${name}** ${detail}`, work)],
   };
 }
 
@@ -493,29 +512,40 @@ function beyond(said: string, work: CheckWork): string[] {
   return extra.length > 0 ? [`your sources do not contain ${extra.join(", ")}. An inventory says only what they teach, in their words for it: check it against the passage.`] : [];
 }
 
-function renderInventory(work: InventoryWork): string {
+/** The inventory in words: whole when it is short enough to arrive whole, else the names and links; or one group of it, whole. */
+function renderInventory(work: InventoryWork, group?: string): string {
   const { concepts, links } = work.draft;
   if (concepts.length === 0) return "The inventory is empty.";
   const quotes = (cites: readonly PracticeCite[]) => cites.map((cite) => `${passageOf(work.passages, cite)?.label ?? "?"}: "${cite.quote}"`).join("; ");
   const cited = new Set(concepts.flatMap((concept) => concept.cites.map((cite) => cite.sourceId)));
   const uncited = new Map(work.passages.filter((passage) => !cited.has(passage.sourceId)).map((passage) => [passage.sourceId, `"${passage.sourceTitle ?? "Source"}"`]));
   const alone = concepts.filter((concept) => !links.some((link) => link.from === concept.id || link.to === concept.id));
+  const separate = linkedGroups(concepts, links).length;
   const vague = links.filter((link) => link.type === FALLBACK_LINK_TYPE).length;
   const facts = [
     `${count(concepts.length, "concept")} and ${count(links.length, "link")}${work.draft.finished ? ", finished" : ""}.`,
     ...(uncited.size > 0 ? [`No concept cites: ${[...uncited.values()].join(", ")}.`] : []),
-    ...(alone.length > 0 ? [`With no link: ${alone.map((concept) => concept.id).join(", ")}. That is right when the sources leave them on their own.`] : []),
+    ...(alone.length > 0 ? [`With no link: ${alone.map((concept) => concept.id).join(", ")}. Look for the link in their quotes before you leave one on its own.`] : []),
+    ...(separate > 1 ? [`The links fall into ${separate} separate groups of concepts.`] : []),
     ...(vague / Math.max(1, links.length) > MAX_RELATED_SHARE ? [`${vague} of ${links.length} links are "${FALLBACK_LINK_TYPE}", which says least: read their passages again for how the two really connect.`] : []),
   ];
-  const groups = [...new Set(concepts.map((concept) => concept.group))].map(
-    (group) =>
-      `## ${group}\n${concepts
-        .filter((concept) => concept.group === group)
-        .map((concept) => `- ${concept.id} · ${concept.name}: ${concept.detail}\n  Cites: ${quotes(concept.cites)}${concept.method ? `\n  Method: ${quotes(concept.method)}` : ""}`)
-        .join("\n")}`,
+  const names = [...new Set(concepts.map((concept) => concept.group))];
+  const conceptsOf = (name: string, line: (concept: DraftConcept) => string) => `## ${name}\n${concepts.filter((concept) => concept.group === name).map(line).join("\n")}`;
+  const whole = (concept: DraftConcept) => `- ${concept.id} · ${concept.name}: ${concept.detail}\n  Cites: ${quotes(concept.cites)}${concept.method ? `\n  Method: ${quotes(concept.method)}` : ""}`;
+  const wholeLink = (link: PracticeLink) => `- ${link.id} · ${linkWords(link, concepts)} (${link.type}): ${link.reason}\n  Cites: ${quotes(link.cites)}`;
+  const page = (start: string, groups: readonly string[], linked: readonly string[]) => [start, ...groups, ...(linked.length > 0 ? [`## Links\n${linked.join("\n")}`] : [])].join("\n\n");
+  if (group) {
+    const name = names.find((known) => normalizeText(known) === normalizeText(group))!;
+    const inside = new Set(concepts.filter((concept) => concept.group === name).map((concept) => concept.id));
+    return page(`The topic "${name}", of ${names.length}.`, [conceptsOf(name, whole)], links.filter((link) => inside.has(link.from) || inside.has(link.to)).map(wholeLink));
+  }
+  const all = page(facts.join("\n"), names.map((name) => conceptsOf(name, whole)), links.map(wholeLink));
+  if (all.length <= READ_MAX_CHARS) return all;
+  return page(
+    `${facts.join("\n")}\nIt is long, so these are its names and links; read_inventory with a group gives that topic whole.`,
+    names.map((name) => conceptsOf(name, (concept) => `- ${concept.id} · ${concept.name}`)),
+    links.map((link) => `- ${link.id} · ${link.from} ${link.type} ${link.to}`),
   );
-  const linked = links.map((link) => `- ${link.id} · ${linkWords(link, concepts)} (${link.type}): ${link.reason}\n  Cites: ${quotes(link.cites)}`);
-  return [facts.join("\n"), ...groups, ...(linked.length > 0 ? [`## Links\n${linked.join("\n")}`] : [])].join("\n\n");
 }
 
 function linkWords(link: PracticeLink, concepts: readonly DraftConcept[]): string {
@@ -568,6 +598,7 @@ function readDraft(value: JsonValue | undefined): InventoryDraft {
     concepts: value.concepts as unknown as DraftConcept[],
     links: value.links as unknown as PracticeLink[],
     finished: value.finished === true,
+    ...(Array.isArray(value.told) ? { told: value.told.filter((key): key is string => typeof key === "string") } : {}),
   };
 }
 

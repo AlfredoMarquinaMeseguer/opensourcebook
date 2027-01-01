@@ -15,8 +15,8 @@ export const PRACTICE_SCHEMA_VERSION = 1;
 export const PRACTICE_LIMITS = {
   title: 200,
   about: 400,
-  concepts: 150,
-  links: 300,
+  concepts: 250,
+  links: 500,
   name: 80,
   detail: 400,
   group: 60,

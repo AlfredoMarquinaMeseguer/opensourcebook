@@ -11,11 +11,15 @@ Read all the sources before you settle the list. What a later chapter leans on o
 
 ## What a concept is
 
-- **An idea the sources teach**, not one they mention. The test is whether the sources say enough about it for someone to be asked about it and be shown, in the passage, why an answer is right. A name in passing, a date in a story and an author in a footnote are not concepts, unless the sources are about them.
+- **The base ideas come first, each as its own concept.** A base idea is one the others are explained with: the thing a topic is named after, the thing that several concepts act on, belong to or are kinds of. Sources for a more advanced reader use them without stopping on them, so they are easy to leave out. It is not enough that another concept's name, sentence or quote mentions one: only a concept can be asked about, and only a concept can be linked. Write it on its own, cite where the sources say what it is or use it most plainly, and say in its sentence only what they say. Then link the others to it; it is usually what joins one topic to the next.
+- **An idea the sources teach**, not one they mention. The test is whether the sources say enough about it for someone to be asked about it and be shown, in the passage, why an answer is right. A name in passing, a date in a story and an author in a footnote are not concepts, unless the sources are about them. A base idea is never one of these, however briefly the sources put it.
 - **A way of doing something counts** as much as a fact or a definition: how to carry out a test, how to read a diagram, how to work out a quantity.
-- **One idea each.** If explaining it needs "and also", it may be two. If two always have to be explained together and mean nothing apart, they may be one.
+- **One idea each.** A name that joins two things with "and" is usually two concepts, and so is one whose explanation needs "and also". Two belong together only when neither means anything without the other.
+- **Both halves of a pair.** When a concept is named against another (one kind and the other, a real thing and the apparent one, before and after), and the sources speak of both, write both and link them.
+- **The parts of a set the sources name are concepts too**: the stages of a process, the kinds of a thing, the layers of a structure. Write the whole, then each part, linked to it. A detail the sources give about one part goes in that part's sentence, and is not a concept beside it.
+- **Known beyond this one source.** Ask whether someone who learned the subject elsewhere would recognise it as one of its ideas. A remark, a figure or a side effect that exists only in this text belongs in the sentence of the idea it is about.
 - **One concept for one idea.** Sources say the same thing in different words, in different places. Search for the other words before you write a concept, and cite both places on the one.
-- **Named as the sources name it**, so the person recognises it. Its sentence says what it is, not that it is important or that the chapter covers it.
+- **Named in as few words as people use for it**, usually one to four, in the sources' language and with their term. The name is what it is called, not a description: how it works, where it applies and how it differs go in its sentence. It is read in a list, away from its source, so it has to say what it is there too: when its words are ordinary ones that could mean anything ("the first and second number", "the two modes"), use the term the field has for it, or add what it belongs to. Its sentence says what it is, in words that need no example in front of the reader, not that it is important or that the chapter covers it.
 
 ## How many
 
@@ -43,8 +47,9 @@ A link says that the sources connect two concepts, and how. A harder question as
 - **Pick the type that says most.** Knowing that one thing causes another, or is worked out from it, suggests a question at once; knowing that they are related suggests almost none. If the plain fallback is the only type that fits, look at the passage again, and consider that there may be no link.
 - **Mind the direction.** Read it aloud from the first to the second with the type's words between them.
 - **Links between groups are worth looking for**, because they are what a person studying one chapter at a time does not see. The sources often make them in an introduction, a summary, or a "recall that".
-- **A concept with no link is fine.** Some ideas stand on their own in these sources. An invented link is worse than none.
+- **Look for a link for every concept.** Its own quote is the first place: a definition nearly always says what the thing is a kind of, a part of, made by or used on, and that other thing should be a concept here. Then search the sources for its name beside the others. A base idea with no link is almost always one not looked for.
+- **An invented link is still worse than none.** When you have looked and the sources leave a concept on its own, leave it so.
 
 ## Reading it back
 
-Read it as the person would: does the list cover what they would say the material is about, is anything there twice, and would every link still stand if they opened its quote? Fix those first; they cost most later.
+Read it as the person would: is the idea each topic is named after there, does the list cover what they would say the material is about, is anything there twice, and would every link still stand if they opened its quote? Fix those first; they cost most later.

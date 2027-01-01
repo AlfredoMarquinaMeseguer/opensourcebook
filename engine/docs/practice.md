@@ -52,7 +52,7 @@ inventory is what questions will be built on.
 | Field | What |
 |---|---|
 | `id` | `c1`, `c2`, …: never changes, and says nothing about order. |
-| `name`, `detail` | A few words, and a sentence saying what it is. No two concepts share a name. |
+| `name`, `detail` | The shortest name people know it by, and a sentence saying what it is. No two concepts share a name. |
 | `group` | The topic it belongs to, one spelling for all of a topic. |
 | `tracks` | `["theory"]`, or `["theory", "exercises"]` when the sources teach a method for it. |
 | `cites` | The passages that teach it, 1 to 4, each with its `quote`. |
@@ -74,7 +74,7 @@ inventory is what questions will be built on.
 A link counts as off when it was rejected **or** when either of its concepts
 is off; `active` holds only what the person said about the link itself, so a
 concept turned back on brings its links back as they were. A concept with no
-link is right when the sources leave it on its own.
+link is right only when the sources leave it on its own.
 
 ## What the checks refuse
 
@@ -88,6 +88,16 @@ past a limit (`PRACTICE_LIMITS`). What is past a limit is said, never dropped.
 Told to the writer and never refused: numbers the sources do not contain,
 sources no concept cites, concepts with no link, and more than a quarter of
 the links being of the type that says least (`MAX_RELATED_SHARE`).
+
+Before it is finished, the writer is also shown what may be missing
+(`engine/src/engines/practice/review.ts`): topics with no concept for the idea
+they are named after, words several concepts use that no concept is named,
+terms the sources repeat that no concept covers, names that are long or join
+several things,
+concepts with no link and where the sources name each beside another, and
+links that fall into separate groups. Each is said once, and the writer
+decides; code sees that a word comes up, not whether it is an idea. Names that
+are long or join several things are pointed out as they are written.
 
 An exact quote can still fail to support the link it is on. With "Check that
 cites support what they say" on, each one is judged by the person's agent at

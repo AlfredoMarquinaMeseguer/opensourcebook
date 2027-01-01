@@ -61,6 +61,13 @@ export const CHECK_EVERY_ANSWER_KEY = "chat.check-cites";
 /** A check still marked running this long after it began died with the engine; it can be started again. */
 export const STALE_CHECK_MS = 15 * 60_000;
 
+/**
+ * The most one turn of the checker is given. A course's worth of cites in one answer is long enough that one slip in it
+ * loses every verdict, so a longer list is judged in several turns.
+ */
+const TURN_ITEMS = 60;
+const TURN_CHARS = 150_000;
+
 /** Longest one reason is kept. */
 const MAX_REASON = 200;
 
@@ -150,18 +157,25 @@ export const CHECKER_SYSTEM_PROMPT = [
   'Answer with JSON only, nothing before or after it: {"verdicts":[{"item":1,"verdict":"supports","reason":"..."}]}, one entry per item.',
 ].join("\n");
 
-/** The checker's prompt: the items, numbered from 1, and nothing else. */
+/** Whether two items show the checker the same text. */
+function sameText(a: CheckerItem | undefined, b: CheckerItem): boolean {
+  return a !== undefined && a.passage === b.passage && a.before === b.before && a.after === b.after;
+}
+
+/** The checker's prompt: the items, numbered from 1, and nothing else. A passage several items in a row share is given once. */
 export function checkerPrompt(items: readonly CheckerItem[]): string {
-  const blocks = items.map((item, index) =>
-    [
-      `Item ${index + 1}`,
-      `Sentence: ${item.sentence}`,
-      `Quote: ${item.quote}`,
+  let shown = 0;
+  const blocks = items.map((item, index) => {
+    const head = [`Item ${index + 1}`, `Sentence: ${item.sentence}`, `Quote: ${item.quote}`];
+    if (sameText(items[index - 1], item)) return [...head, `Passage and surrounding text: the same as item ${shown + 1}.`].join("\n");
+    shown = index;
+    return [
+      ...head,
       `Passage:\n${item.passage}`,
       ...(item.before ? [`Surrounding text, just before the passage (context only):\n${item.before}`] : []),
       ...(item.after ? [`Surrounding text, just after the passage (context only):\n${item.after}`] : []),
-    ].join("\n"),
-  );
+    ].join("\n");
+  });
   return `${blocks.join("\n\n---\n\n")}\n\nJudge all ${items.length} item${items.length === 1 ? "" : "s"}.`;
 }
 
@@ -169,7 +183,7 @@ export function checkerPrompt(items: readonly CheckerItem[]): string {
 export function readVerdicts(text: string | undefined, count: number): CiteSupport[] {
   const out: CiteSupport[] = Array.from({ length: count }, () => ({ verdict: "unjudged" }));
   const parsed = looseJson(text ?? "");
-  const list = isRecord(parsed) && Array.isArray(parsed.verdicts) ? parsed.verdicts : Array.isArray(parsed) ? parsed : [];
+  const list = isRecord(parsed) && Array.isArray(parsed.verdicts) ? parsed.verdicts : Array.isArray(parsed) ? parsed : singly(text ?? "");
   list.forEach((entry, position) => {
     if (!isRecord(entry)) return;
     const index = typeof entry.item === "number" && Number.isInteger(entry.item) ? entry.item - 1 : position;
@@ -189,6 +203,18 @@ export function readVerdicts(text: string | undefined, count: number): CiteSuppo
 }
 
 const UNSURE = new Set(["unsure", "unclear", "uncertain", "not sure"]);
+
+/** The verdicts that can be read one at a time, when a slip somewhere spoils the whole; only ones that say which item they are on. */
+function singly(text: string): unknown[] {
+  return (text.match(/\{[^{}]*\}/g) ?? []).flatMap((piece) => {
+    try {
+      const entry: unknown = JSON.parse(piece);
+      return isRecord(entry) && typeof entry.item === "number" ? [entry] : [];
+    } catch {
+      return [];
+    }
+  });
+}
 
 /** JSON as the agent wrote it: alone, in a fenced block, or with words around it. */
 function looseJson(text: string): unknown {
@@ -236,16 +262,79 @@ export async function startCiteCheck(
 }
 
 /**
- * One fresh turn of the person's agent, with no tools and nothing but the items, judging each: the turn's end, and a
- * verdict per item when the turn finished (`unjudged` for one it gave none for that can be read). Shared by the chat
- * and the makers (engines/cite-support.ts).
+ * Fresh turns of the person's agent, with no tools and nothing but the items, judging each: how they ended, as one
+ * turn's end, and a verdict per item when the first finished (`unjudged` for one with none that can be read). A list
+ * too long for one turn is split, with the items on one passage together; what a longer list is left with unjudged is
+ * asked once more. Shared by the chat and the makers (engines/cite-support.ts).
  */
 export async function judgeSupport(
   work: Pick<AgentWork, "run">,
   items: readonly CheckerItem[],
   turn: { turnId: string; target: { type: string; id: string }; pick?: TurnPick; signal?: AbortSignal },
 ): Promise<{ end: WorkEnd; verdicts?: CiteSupport[] }> {
-  const end = await work.run({
+  const verdicts: CiteSupport[] = items.map(() => ({ verdict: "unjudged" }));
+  const ends: WorkEnd[] = [];
+  const judge = async (places: readonly number[]): Promise<boolean> => {
+    for (const part of turnsOf(items, places)) {
+      const asked = part.map((place) => items[place]!);
+      const end = await judgeTurn(work, asked, { ...turn, turnId: ends.length === 0 ? turn.turnId : `${turn.turnId}-${ends.length + 1}` });
+      ends.push(end);
+      if (end.outcome !== "done") return false;
+      readVerdicts(end.text, asked.length).forEach((verdict, index) => (verdicts[part[index]!] = verdict));
+    }
+    return true;
+  };
+  const finished = await judge(items.map((_, place) => place));
+  const left = verdicts.flatMap((verdict, place) => (verdict.verdict === "unjudged" ? [place] : []));
+  // None at all is a checker that does not answer as asked; asking again would only cost.
+  if (finished && ends.length > 1 && left.length > 0 && left.length < items.length) await judge(left);
+  const end = joined(ends);
+  return ends[0]?.outcome === "done" ? { end, verdicts } : { end };
+}
+
+/** The items at `places` split into what one turn is given, those on the same passage side by side. */
+function turnsOf(items: readonly CheckerItem[], places: readonly number[]): number[][] {
+  const byText = new Map<string, number[]>();
+  for (const place of places) {
+    const { passage, before, after } = items[place]!;
+    const key = JSON.stringify([passage, before, after]);
+    byText.set(key, [...(byText.get(key) ?? []), place]);
+  }
+  const turns: number[][] = [];
+  let chars = 0;
+  for (const place of [...byText.values()].flat()) {
+    const item = items[place]!;
+    const last = turns.at(-1);
+    const own = item.sentence.length + item.quote.length;
+    const text = item.passage.length + (item.before?.length ?? 0) + (item.after?.length ?? 0);
+    const more = own + (last && sameText(items[last.at(-1)!], item) ? 0 : text);
+    if (!last || last.length >= TURN_ITEMS || chars + more > TURN_CHARS) {
+      turns.push([place]);
+      chars = own + text;
+    } else {
+      last.push(place);
+      chars += more;
+    }
+  }
+  return turns;
+}
+
+/** Several turns' ends as one: done when the first was, with what they all used. */
+function joined(ends: readonly WorkEnd[]): WorkEnd {
+  const [first, ...rest] = ends;
+  return rest.reduce<WorkEnd>(
+    (sum, end) => ({
+      ...sum,
+      ...(sum.tokensIn !== undefined || end.tokensIn !== undefined ? { tokensIn: (sum.tokensIn ?? 0) + (end.tokensIn ?? 0) } : {}),
+      ...(sum.tokensOut !== undefined || end.tokensOut !== undefined ? { tokensOut: (sum.tokensOut ?? 0) + (end.tokensOut ?? 0) } : {}),
+      durationMs: sum.durationMs + end.durationMs,
+    }),
+    first!,
+  );
+}
+
+function judgeTurn(work: Pick<AgentWork, "run">, items: readonly CheckerItem[], turn: { turnId: string; target: { type: string; id: string }; pick?: TurnPick; signal?: AbortSignal }): Promise<WorkEnd> {
+  return work.run({
     turnId: turn.turnId,
     systemPrompt: CHECKER_SYSTEM_PROMPT,
     prompt: checkerPrompt(items),
@@ -258,7 +347,6 @@ export async function judgeSupport(
     ...(turn.pick ? { pick: turn.pick } : {}),
     ...(turn.signal ? { signal: turn.signal } : {}),
   });
-  return end.outcome === "done" ? { end, verdicts: readVerdicts(end.text, items.length) } : { end };
 }
 
 async function runCheck(deps: CiteCheckDeps, input: { ownerId: string; chat: Session; message: Message }, items: SupportItem[], startedAt: string, now: () => number): Promise<void> {

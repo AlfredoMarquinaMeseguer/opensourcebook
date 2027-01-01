@@ -4,6 +4,10 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 The lines are kept under the day they landed and are never reordered, because an update compares them. Each version's notes, grouped and in short, are in [`docs/RELEASES.md`](docs/RELEASES.md): **0.3.0** (2026-12-01) is everything from 2026-12-01 down to the 0.2.0 lines of 2026-11-28.
 
+## 2027-01-01
+
+- Fixed: with the check on cites turned on, an item with hundreds of cites could come back with every one marked as not judged. Long lists are now checked in parts.
+
 ## 2026-12-31
 
 - A new thing to make, practice: your agent lists every concept your sources teach and how they connect, each with its cite. You can turn off a concept you do not need and reject a link that is wrong. It does not ask questions yet.
