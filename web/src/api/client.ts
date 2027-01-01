@@ -42,6 +42,7 @@ import type {
   Page,
   PageQuery,
   Plan,
+  Practising,
   PlanInput,
   PlanUsage,
   PlanView,
@@ -605,6 +606,24 @@ export class ApiClient {
   /** Keeps a made thing as the person changed it by hand, the whole of it in its format's shape (a guide); the engine answers what is wrong when it cannot. */
   async editOutput(id: string, payload: JsonObject): Promise<Output> {
     return (await this.request<{ output: Output }>("PUT", `/v1/outputs/${enc(id)}/payload`, { json: payload })).output;
+  }
+
+  // Practising (engine/docs/practice.md)
+  /** How a practice stands; it changes nothing. */
+  async practice(id: string): Promise<Practising> {
+    return (await this.request<{ practice: Practising }>("GET", `/v1/outputs/${enc(id)}/practice`)).practice;
+  }
+  /** The next question, which begins the practice the first time. `make`: write more even though the last try failed. */
+  async practiceNext(id: string, make = false): Promise<Practising> {
+    return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/next`, { json: make ? { make } : {} })).practice;
+  }
+  /** Keeps the answer to a question, or with none that it was skipped. */
+  async practiceAnswer(id: string, question: string, response?: JsonObject): Promise<void> {
+    await this.request("POST", `/v1/outputs/${enc(id)}/practice/answer`, { json: { question, ...(response ? { response } : { skip: true }) } });
+  }
+  /** Goes on without waiting for the next day. */
+  async practiceContinue(id: string): Promise<Practising> {
+    return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/continue`, { json: {} })).practice;
   }
 
   // Usage

@@ -19,6 +19,7 @@ import planner from "../../../../skills/planner/SKILL.md";
 import plannerBriefs from "../../../../skills/planner/references/briefs.md";
 import plannerSizing from "../../../../skills/planner/references/sizing.md";
 import practice from "../../../../skills/practice/SKILL.md";
+import practiceQuestions from "../../../../skills/practice/references/questions.md";
 import { readMarkdownTree } from "./disk-files";
 import { PACK_FILES, packFilesFromDiskOrBundle } from "./pack-files";
 
@@ -34,6 +35,7 @@ const BUNDLED: Record<string, string> = {
   "planner/references/briefs.md": plannerBriefs,
   "planner/references/sizing.md": plannerSizing,
   "practice/SKILL.md": practice,
+  "practice/references/questions.md": practiceQuestions,
 };
 
 /**

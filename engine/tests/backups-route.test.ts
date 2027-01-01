@@ -160,6 +160,35 @@ describe("restoring a backup", () => {
     expect(await repos.projects.get(copy.projectId)).toBeDefined();
   });
 
+  it("brings a practice back with its questions and answers, and a copy beside it stands where it stood and goes its own way", async () => {
+    const t = await filled();
+    const repos = t.engine.deps.repos;
+    const practice = await repos.outputs.create({ ownerId: t.ownerId, projectId: t.project.id, type: "practice", schemaVersion: 1, title: "Tides", payload: { schemaVersion: 1, title: "Tides", about: "", concepts: [{ id: "c1", name: "Tide", detail: "The sea rising.", group: "Sea", tracks: ["theory"], cites: [], active: true, position: 1 }], links: [], linkTypes: [] }, sources: [{ sourceId: t.source.id }] });
+    await repos.practice.begin(practice.id, "ladder", { rule: { testQuestion: false, climbRight: 1 }, pick: {} });
+    const batch = (await repos.practice.addBatch(practice.id, 1, [{ concept: "c1", track: "theory", level: 1, concepts: ["c1"], links: [] }]))!;
+    const question = (slot: number) => ({ id: `00000000-0000-4000-8000-00000000000${slot}`, batchId: batch.id, slot, question: { id: `q${slot}`, kind: "choice", topic: "Tide", prompt: `Question ${slot}?`, options: ["Yes", "No"], answer: 0, points: 1, feedback: { correct: "Yes.", incorrect: "No." }, cites: [] } as never, track: "theory" as const, levelIntended: 1, levelReason: "It asks what it is.", target: "c1", concepts: ["c1"], links: [], details: { c1: "The sea rising." } });
+    for (const slot of [0, 1]) await repos.practice.addQuestion(practice.id, question(slot));
+    await repos.practice.addAnswer(practice.id, { questionId: question(0).id, response: { choice: 0 }, outcome: "right", earned: 1, paired: false });
+    await repos.practice.setCurrent(practice.id, question(1).id);
+    const before = (await bodyOf(await t.call(`/v1/outputs/${practice.id}/practice`))).practice;
+    expect(before).toMatchObject({ state: "ask", standings: [{ level: 2 }] });
+    const zip = await backupOf(t);
+
+    const fresh = engineHere();
+    const { body } = await upload(fresh, zip);
+    expect((await fresh.call(`/v1/backup/restores/${body.restore.id}`, "POST", { choices: {} })).status).toBe(200);
+    expect((await bodyOf(await fresh.call(`/v1/outputs/${practice.id}/practice`))).practice).toEqual(before);
+
+    const again = await upload(t, zip);
+    const { restored } = await bodyOf(await t.call(`/v1/backup/restores/${again.body.restore.id}`, "POST", { choices: { [t.project.id]: "keep-both", [t.other.id]: "skip" } }));
+    const copy = (await repos.outputs.listByProject(restored[0].projectId)).find((output) => output.type === "practice")!;
+    const copied = (await bodyOf(await t.call(`/v1/outputs/${copy.id}/practice`))).practice;
+    expect(copied).toMatchObject({ state: "ask", standings: [{ level: 2 }], question: { question: { prompt: "Question 1?" } } });
+    expect(copied.question.id).not.toBe(before.question.id);
+    await t.call(`/v1/outputs/${copy.id}/practice/answer`, "POST", { question: copied.question.id, skip: true });
+    expect((await bodyOf(await t.call(`/v1/outputs/${practice.id}/practice`))).practice).toEqual(before);
+  });
+
   it("refuses a file that is not a backup, and a restore that is not there", async () => {
     const t = engineHere();
     const junk = await upload(t, new TextEncoder().encode("not a zip at all, sorry"));

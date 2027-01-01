@@ -45,3 +45,15 @@
 .prc-concept.off .prc-open b { color: var(--mutedText); text-decoration: line-through; }
 .prc-link.off { border-style: dashed; }
 .prc-link.off .prc-row p { color: var(--mutedText); }
+
+/* Practising: one question, or where the person stands, in the same page as the concepts. */
+.prc-ask { display: flex; flex-direction: column; gap: var(--space-12); margin: var(--space-20) 0 0; }
+.prc-ask > * { min-width: 0; }
+.prc-page .prc-ask .qzprompt { margin: 0; color: inherit; font-size: var(--fs-heading); line-height: var(--lh-heading); font-weight: 650; letter-spacing: -.01em; text-transform: none; overflow-wrap: anywhere; }
+.prc-page .prc-says { margin: 0; color: inherit; font-size: var(--fs-heading); line-height: var(--lh-heading); font-weight: 650; letter-spacing: -.01em; text-transform: none; }
+.prc-ask .prc-quiet, .prc-ask .prc-problem { margin: 0; }
+.prc-ask .fb2 .prc-quiet { margin-top: var(--space-8); }
+.prc-ask > .pbtn, .prc-ask > .obtn { align-self: flex-start; }
+.prc-levels { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.prc-levels li { display: flex; justify-content: space-between; gap: var(--space-12); padding: var(--space-8) 0; border-top: 1px solid var(--border); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.prc-levels b { font-variant-numeric: tabular-nums; }

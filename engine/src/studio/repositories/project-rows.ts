@@ -12,6 +12,7 @@ export type Row = Record<string, string | number | null>;
 const SESSIONS = "SELECT id FROM sessions WHERE project_id = ?1";
 const PLANS = "SELECT id FROM plans WHERE project_id = ?1";
 const NODES = `SELECT id FROM plan_nodes WHERE plan_id IN (${PLANS})`;
+const OUTPUTS = "SELECT id FROM outputs WHERE project_id = ?1";
 const HASHES = "SELECT content_hash FROM sources WHERE project_id = ?1";
 
 /**
@@ -35,10 +36,15 @@ export const PROJECT_TABLES: ReadonlyArray<{ table: string; where: string; order
   { table: "plan_stage_dates", where: `plan_id IN (${PLANS})`, order: "plan_id, level" },
   { table: "outputs", where: "project_id = ?1", order: "created_at, id" },
   { table: "item_results", where: `node_id IN (${NODES})`, order: "node_id" },
+  { table: "practices", where: `output_id IN (${OUTPUTS})`, order: "output_id" },
+  { table: "practice_batches", where: `output_id IN (${OUTPUTS})`, order: "output_id, number" },
+  { table: "practice_questions", where: `output_id IN (${OUTPUTS})`, order: "output_id, created_at, rowid" },
+  { table: "practice_answers", where: `output_id IN (${OUTPUTS})`, order: "output_id, answered_at, rowid" },
+  { table: "practice_skips", where: `output_id IN (${OUTPUTS})`, order: "output_id, at, rowid" },
 ];
 
 /** The tables whose `id` is the project's own and is made new when a copy is kept beside the one there. */
-export const OWN_ID_TABLES = ["projects", "sources", "sessions", "messages", "agent_turns", "agent_steps", "plans", "plan_nodes", "outputs"] as const;
+export const OWN_ID_TABLES = ["projects", "sources", "sessions", "messages", "agent_turns", "agent_steps", "plans", "plan_nodes", "outputs", "practice_batches", "practice_questions", "practice_answers", "practice_skips"] as const;
 
 /** Rows that may be shared with other projects: written only when not there already. */
 const SHARED = new Set(["source_extractions", "source_chunks", "assets"]);

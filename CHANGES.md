@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2027-01-01
 
+- A practice now asks questions: your agent writes them from your sources, one concept at a time, easy at first and harder as you get them right. A concept is learned once you have got it right at the top level on three different days, and **Continue now** goes on without waiting.
 - In a practice you can change a concept's name, description and topic, and put the maker's words back.
 - Fixed: with the check on cites turned on, an item with hundreds of cites could come back with every one marked as not judged. Long lists are now checked in parts.
 

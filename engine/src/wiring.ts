@@ -26,6 +26,7 @@ import { createAgentQuizMaker } from "./engines/quiz/agent-maker";
 import { createAgentAudioMaker } from "./engines/audio/agent-maker";
 import { AudioVoiceClient } from "./engines/audio/voice-client";
 import { createAgentGuideMaker } from "./engines/guide/agent-maker";
+import { PRACTICE_BATCH_JOB, PracticeBatchRunner } from "./engines/practice/batch-maker";
 import { createAgentPracticeMaker } from "./engines/practice/inventory-maker";
 import { createDefaultSkills } from "./chat/default-skills";
 import { ChatService } from "./chat/service";
@@ -150,6 +151,8 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
         ...(work ? { settlePick: workPickSettler(repos, work) } : {}),
         ...(localFiles ? { localFiles } : {}),
       }),
+      // A practice's questions: written in batches as the person answers, each batch a job of its own.
+      ...(work ? { [PRACTICE_BATCH_JOB]: new PracticeBatchRunner({ repos, registry, sources, assets, fetch: fetchImpl, work, checksCites, settlePick: workPickSettler(repos, work) }) } : {}),
     },
     ...(env.OPENSOURCEBOOK_BYTE_QUEUE ? { queue: env.OPENSOURCEBOOK_BYTE_QUEUE } : {}),
     ...(env.OPENSOURCEBOOK_BYTE_QUEUE && env.OPENSOURCEBOOK_HEAVY_QUEUE ? { heavyQueue: env.OPENSOURCEBOOK_HEAVY_QUEUE } : {}),

@@ -308,7 +308,7 @@ export function quizTools(work: Pick<QuizWork, "allowed">): WorkTool<QuizWork>[]
 }
 
 /** The input of a question: the fields every question has, then the fields of each kind this quiz may use, as the kinds give them. */
-function questionSchema(kinds: QuestionKind[]): JsonSchema {
+export function questionSchema(kinds: QuestionKind[]): JsonSchema {
   const own: JsonSchema = {};
   for (const kind of kinds) for (const [name, schema] of Object.entries(kind.fields ?? {})) own[name] ??= schema as JsonSchema;
   return {
@@ -328,7 +328,7 @@ function questionSchema(kinds: QuestionKind[]): JsonSchema {
   };
 }
 
-function kindLines(kinds: QuestionKind[]): string {
+export function kindLines(kinds: QuestionKind[]): string {
   return kinds.map((kind) => `- ${kind.id} (${kind.label}): ${kind.guidance}`).join("\n");
 }
 
@@ -432,7 +432,7 @@ export function checkQuestion(input: Record<string, unknown>, position: number, 
     if (!isRecord(cite) || typeof cite.passage !== "string") problems.push(`cites[${index}]: name a passage, {"passage":"P3","quote":"..."}.`);
     else if (!labels.has(cite.passage.trim())) problems.push(`cites[${index}]: "${cite.passage}" is not a passage of this item; its passages are ${work.passages[0]?.label}–${work.passages.at(-1)?.label}.`);
   });
-  if (cites.length > QUESTION_LIMITS.cites) problems.push(`cites: at most ${QUESTION_LIMITS.cites} passages.`);
+  if (cites.length > work.engine.maxCites) problems.push(`cites: at most ${work.engine.maxCites} passages.`);
   if (problems.length > 0) return { problems };
   const cited = cites.filter(isRecord).map((cite) => labels.get(String(cite.passage).trim())!);
   const target = { ref: `t${position + 1}`, topic: text(input.topic) ?? "", objective: "", kind, passages: cited };

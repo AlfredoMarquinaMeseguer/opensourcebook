@@ -31,6 +31,12 @@ export const PRACTICE_LIMITS = {
  */
 export const MAX_RELATED_SHARE = 0.25;
 
+/** What its questions may hold beyond a quiz's: three concepts and the links between them need more passages than one idea does. */
+export const PRACTICE_QUESTION_LIMITS = { cites: 5, reason: 300 } as const;
+
+/** How many questions one turn of the person's agent writes. */
+export const BATCH_QUESTIONS = 12;
+
 /** Theory is asked of every concept; exercises only of one the sources teach a method for. */
 export type PracticeTrack = "theory" | "exercises";
 

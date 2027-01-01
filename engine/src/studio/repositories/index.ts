@@ -4,6 +4,7 @@ import { AgentTurnRepository } from "./agent-turns";
 import { MakeTimeRepository } from "./make-times";
 import { OutputRepository } from "./outputs";
 import { PlanRepository } from "./plans";
+import { PracticeRepository } from "./practice";
 import { ProjectRepository } from "./projects";
 import { ProjectRowsRepository } from "./project-rows";
 import { ProviderSettingsRepository } from "./provider-settings";
@@ -26,6 +27,8 @@ export interface StudioRepositories {
   providerSettings: ProviderSettingsRepository;
   makeTimes: MakeTimeRepository;
   ownerSettings: OwnerSettingsRepository;
+  /** What was asked and answered in practices. */
+  practice: PracticeRepository;
   /** A project's rows as stored, for backups (backup/backup.ts). */
   projectRows: ProjectRowsRepository;
 }
@@ -44,6 +47,7 @@ export function createStudioRepositories(db: D1DatabaseLike, options: Repository
     providerSettings: new ProviderSettingsRepository(ctx),
     makeTimes: new MakeTimeRepository(ctx),
     ownerSettings: new OwnerSettingsRepository(ctx),
+    practice: new PracticeRepository(ctx),
     projectRows: new ProjectRowsRepository(ctx),
   };
 }
@@ -52,6 +56,7 @@ export * from "./agent-turns";
 export * from "./make-times";
 export * from "./outputs";
 export * from "./plans";
+export * from "./practice";
 export * from "./projects";
 export * from "./provider-settings";
 export * from "./results";

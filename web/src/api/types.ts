@@ -678,6 +678,18 @@ export interface Citation {
   anchor?: string;
 }
 
+/** How a practice stands, and what is asked (engine/docs/practice.md, "Practising"). */
+export interface Practising {
+  state: "new" | "ready" | "ask" | "making" | "stuck" | "waiting" | "learned" | "empty";
+  levels: Array<{ id: number; name: string }>;
+  standings: Array<{ concept: string; track: string; level: number; standing: "climbing" | "reached" | "due" | "learned"; passedAt?: string }>;
+  /** The open question, in a quiz question's shape, with what it was written for. */
+  question?: { id: string; question: JsonObject; track: string; level: number; target: string; concepts: string[]; links: string[] };
+  making?: { written: number; of: number; step?: string };
+  problem?: string;
+  dueAt?: string;
+}
+
 export interface Output extends OutputSummary {
   archivedAt?: string;
   payload: JsonObject;

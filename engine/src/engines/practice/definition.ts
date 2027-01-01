@@ -32,8 +32,8 @@ function practiceDescriptor(makers: MakerRegistry<PracticeSettings, PracticePayl
     colorSlot: 6,
     icon: "layers",
     about:
-      "The concepts the sources teach, each with its cite and grouped by topic, and how they connect, which the person looks through, turning off what they do not need and rejecting a link that is wrong. It asks no questions yet: for checking what is known, or practising problems, use a quiz, and for remembering, flashcards. Suits seeing everything a course or a chapter covers, and what depends on what, before studying it.",
-    blurb: "every concept in your sources and how they connect",
+      "The concepts the sources teach, each with its cite and grouped by topic, and how they connect, which the person looks through, turning off what they do not need and rejecting a link that is wrong. Then it asks about them, one question at a time over several days: easy ones first, harder as each concept is got right, until it is learned. Nothing it asks has to be calculated. Suits getting to know all of a course or a chapter well over days or weeks; for one check with a score, or practising problems, use a quiz, and for recalling terms and facts, flashcards.",
+    blurb: "questions on every concept until you know it",
     settings: pick,
     defaults: pick.some((field) => field.key === "maker") ? { maker: OPEN_PICK } : {},
   };

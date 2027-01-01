@@ -1,0 +1,286 @@
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { JsonObject, Practising } from "../api/types";
+import { Ctx } from "../app/context";
+import { OutlineButton, PrimaryButton } from "../design/Buttons";
+import { dayWords, localDay } from "../plan/days";
+import { t } from "../strings";
+import { numberCites } from "./blockData";
+import { CiteMarks } from "./CiteMarks";
+import { useKindLabel } from "./look";
+import type { PlayerProps } from "./players";
+import type { Practice } from "./practiceData";
+import { bringIntoView } from "./quiz/intoView";
+import { pieceOf } from "./quiz/pieces";
+import { Verdict } from "./quiz/Verdict";
+import { asQuiz, outcomeOf, type Question, type Response } from "./quizGrade";
+import { TeX } from "./TeX";
+import "./quiz.css";
+
+/** How soon to look again while questions are being written. */
+const LOOK_AGAIN_MS = 2_000;
+
+type Props = { outputId: string; practice: Practice; names: Map<string, string> } & Pick<PlayerProps, "active" | "here" | "aboutHere" | "onOpenCite" | "complete">;
+
+/**
+ * Practising (engine/docs/practice.md): one question at a time, picked by
+ * the engine, with its feedback at once. It starts when the person says so,
+ * shows that questions are being written while there is none, and ends the
+ * day with when the next ones come back, or going on without waiting.
+ */
+export function Practise({ outputId, practice, names, active = true, here, aboutHere, onOpenCite, complete }: Props) {
+  const client = useContext(Ctx)?.client;
+  const [now, setNow] = useState<Practising>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [response, setResponse] = useState<Response>();
+  // The answer to the open question was kept.
+  const [kept, setKept] = useState(false);
+  const feedback = useRef<HTMLDivElement>(null);
+  // Only the latest request's answer is shown, and none once this is gone.
+  const turn = useRef(0);
+
+  const load = useCallback((get: () => Promise<Practising>) => {
+    const mine = ++turn.current;
+    return get().then(
+      (next) => {
+        if (mine !== turn.current) return;
+        setNow(next);
+        setProblem(undefined);
+        setResponse(undefined);
+        setKept(false);
+        setBusy(false);
+      },
+      (error: unknown) => {
+        if (mine !== turn.current) return;
+        setProblem(error instanceof Error ? error.message : t("practise.lost"));
+        setBusy(false);
+      },
+    );
+  }, []);
+  const ask = (get: () => Promise<Practising>) => {
+    setBusy(true);
+    setProblem(undefined);
+    return load(get);
+  };
+
+  useEffect(() => {
+    const turns = turn;
+    if (client) void load(() => client.practice(outputId));
+    return () => void (turns.current += 1);
+  }, [load, client, outputId]);
+
+  // Questions are being written: look again until one is there.
+  useEffect(() => {
+    if (!client || now?.state !== "making") return;
+    const timer = window.setTimeout(() => void load(() => client.practiceNext(outputId)), LOOK_AGAIN_MS);
+    return () => window.clearTimeout(timer);
+  }, [load, client, outputId, now]);
+
+  const learned = now?.state === "learned";
+  useEffect(() => {
+    if (learned) complete?.();
+  }, [learned, complete]);
+
+  const open = now?.state === "ask" ? now.question : undefined;
+  const q: Question | undefined = open ? asQuiz({ questions: [open.question] }).questions[0] : undefined;
+  const piece = q ? pieceOf(q.kind) : undefined;
+  const answered = q !== undefined && response !== undefined && (piece?.done?.(q, response) ?? true);
+  const kind = useKindLabel("quiz", q?.kind);
+  useEffect(() => {
+    if (answered && active && feedback.current) bringIntoView(feedback.current);
+  }, [answered, active]);
+
+  const keep = async (given?: Response): Promise<boolean> => {
+    if (!client || !open) return false;
+    setProblem(undefined);
+    try {
+      await client.practiceAnswer(outputId, open.id, given as JsonObject | undefined);
+      setKept(true);
+      return true;
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : t("practise.notKept"));
+      return false;
+    }
+  };
+  const answer = (given: Response) => {
+    if (!q || answered) return;
+    setResponse(given);
+    if (!(piece?.done?.(q, given) ?? true)) return;
+    void keep(given);
+    if (open) here?.({ concept: open.target });
+  };
+  const next = async () => {
+    if (!client || busy) return;
+    setBusy(true);
+    // An answer that could not be kept is sent again first.
+    if (answered && !kept && !(await keep(response))) return setBusy(false);
+    await ask(() => client.practiceNext(outputId));
+  };
+  const skip = async () => {
+    if (!client || busy) return;
+    setBusy(true);
+    if (await keep()) await ask(() => client.practiceNext(outputId));
+    else setBusy(false);
+  };
+
+  useEffect(() => {
+    if (!active || !q) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [role=tablist]"))) return;
+      if (e.key === "ArrowRight" && answered) void next();
+      else {
+        const given = answered ? undefined : piece?.key?.(q, e.key);
+        if (!given) return;
+        answer(given);
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!client) return <p className="prc-quiet">{t("practise.notHere")}</p>;
+  const said = problem && (
+    <p className="prc-problem" role="alert">
+      {problem}
+    </p>
+  );
+  if (!now)
+    return (
+      <div className="prc-ask">
+        {said ?? <p className="prc-quiet">{t("practise.opening")}</p>}
+        {problem && <OutlineButton onClick={() => void ask(() => client.practice(outputId))}>{t("practise.tryAgain")}</OutlineButton>}
+      </div>
+    );
+
+  if (open && q) {
+    const nameOf = new Map(practice.concepts.map((concept) => [concept.id, concept.name]));
+    return (
+      <section className="qz prc-ask" aria-label={t("practise.question")}>
+        <div className="pline">
+          <span>{levelWords(now, open.level)}</span>
+          <span className="grow" />
+          {kind && <span>{kind}</span>}
+        </div>
+        <h3 className="qzprompt">{q.prompt}</h3>
+        {q.display && (
+          <div className="qdisplay">
+            <TeX source={q.display} display />
+          </div>
+        )}
+        {piece ? <piece.View key={q.id} q={q} response={response} reveal onAnswer={answer} /> : <p className="qzd">{t("quizPlayer.noView", { kind: q.kind })}</p>}
+        {answered && (
+          <div ref={feedback} className={`fb2 ${outcomeOf(q, response)}`}>
+            <Verdict q={q} outcome={outcomeOf(q, response)} response={response} />
+            <CiteMarks marks={numberCites(q.cites)} names={names} onOpen={onOpenCite} />
+            {/* Named only now: a concept's name can be the answer. */}
+            <p className="prc-quiet">{t("practise.about", { names: open.concepts.map((id) => nameOf.get(id) ?? id).join(", ") })}</p>
+            {aboutHere?.({ concept: open.target })}
+          </div>
+        )}
+        {said}
+        <div className="pstage-foot">
+          {answered ? (
+            <PrimaryButton disabled={busy} onClick={() => void next()}>
+              {t("practise.next")}
+            </PrimaryButton>
+          ) : (
+            <OutlineButton disabled={busy} onClick={() => void skip()}>
+              {t("practise.skip")}
+            </OutlineButton>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  const concepts = now.standings.length;
+  const passedToday = now.standings.filter((entry) => entry.passedAt && new Date(entry.passedAt).toDateString() === new Date().toDateString()).length;
+  const due = now.dueAt ? new Date(now.dueAt) : undefined;
+  const go = (label: string, get: () => Promise<Practising>) => (
+    <PrimaryButton disabled={busy} onClick={() => void ask(get)}>
+      {label}
+    </PrimaryButton>
+  );
+  return (
+    <section className="prc-ask" aria-live="polite" aria-label={t("practise.tab")}>
+      {now.state === "new" && (
+        <>
+          <h3 className="prc-says">{concepts === 1 ? t("practise.beginOne") : t("practise.beginMany", { n: concepts })}</h3>
+          <p className="prc-quiet">{t("practise.how")}</p>
+          {go(t("practise.start"), () => client.practiceNext(outputId))}
+        </>
+      )}
+      {now.state === "ready" && (
+        <>
+          <h3 className="prc-says">{t("practise.ready")}</h3>
+          <Levels now={now} />
+          {go(t("practise.goOn"), () => client.practiceNext(outputId))}
+        </>
+      )}
+      {now.state === "making" && (
+        <>
+          <h3 className="prc-says">{t("practise.making")}</h3>
+          <p className="prc-quiet">{now.making?.step ?? t("practise.makingWait")}</p>
+        </>
+      )}
+      {now.state === "stuck" && (
+        <>
+          <h3 className="prc-says">{t("practise.stuck")}</h3>
+          <p className="prc-quiet">{now.problem ?? t("practise.stuckWhy")}</p>
+          {go(t("practise.tryAgain"), () => client.practiceNext(outputId, true))}
+        </>
+      )}
+      {now.state === "waiting" && (
+        <>
+          <h3 className="prc-says">{t("practise.doneToday")}</h3>
+          <p className="prc-quiet">
+            {passedToday > 0 && `${passedToday === 1 ? t("practise.passedOne") : t("practise.passedMany", { n: passedToday })} `}
+            {due && t("practise.comesBack", { when: `${dayWords(localDay(due), localDay(new Date()))}, ${due.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` })}
+          </p>
+          <Levels now={now} />
+          <p className="prc-quiet">{t("practise.spread")}</p>
+          <OutlineButton disabled={busy} onClick={() => void ask(() => client.practiceContinue(outputId))}>
+            {t("practise.continueNow")}
+          </OutlineButton>
+        </>
+      )}
+      {now.state === "learned" && (
+        <>
+          <h3 className="prc-says">{t("practise.learned")}</h3>
+          <p className="prc-quiet">{t("practise.learnedHow")}</p>
+        </>
+      )}
+      {now.state === "empty" && <p className="prc-quiet">{t("practise.allOff")}</p>}
+      {said}
+    </section>
+  );
+}
+
+/** How many concepts stand at each level, in words. */
+function Levels({ now }: { now: Practising }) {
+  return (
+    <ul className="prc-levels" aria-label={t("practise.levels")}>
+      {now.levels.map((level) => (
+        <li key={level.id}>
+          <span>{levelWords(now, level.id)}</span>
+          <b>{now.standings.filter((entry) => entry.level === level.id).length}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const LEVEL_NAMES: Record<string, () => string> = {
+  Remember: () => t("practise.remember"),
+  Understand: () => t("practise.understand"),
+  Apply: () => t("practise.apply"),
+  Analyze: () => t("practise.analyze"),
+  Evaluate: () => t("practise.evaluate"),
+};
+
+/** "Level 2: Understand", in this language for the names it knows. */
+function levelWords(now: Practising, id: number): string {
+  const name = now.levels.find((level) => level.id === id)?.name ?? "";
+  return t("practise.level", { n: id, name: LEVEL_NAMES[name]?.() ?? name });
+}

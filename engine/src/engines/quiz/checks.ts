@@ -38,8 +38,12 @@ const DUPLICATE_OVERLAP = 0.85;
 export class QuizChecks {
   private readonly kinds: QuestionKindRegistry;
 
-  constructor(options: { kinds?: QuestionKindRegistry } = {}) {
+  /** The most passages one question cites. */
+  readonly maxCites: number;
+
+  constructor(options: { kinds?: QuestionKindRegistry; maxCites?: number } = {}) {
     this.kinds = options.kinds ?? createDefaultQuestionKinds();
+    this.maxCites = options.maxCites ?? QUESTION_LIMITS.cites;
   }
 
   /** Every rule that needs no model. */
@@ -67,7 +71,7 @@ export class QuizChecks {
       issues.push(...textIssues(question, at));
       issues.push(...leakIssues(question, at, [...passages.values()]));
       for (const problem of kind.check(question, pictures ? { pictures } : {})) issues.push(error(`${at}${problem.path}`, problem.code, problem.message));
-      issues.push(...citeIssues(question.cites, at, passages));
+      issues.push(...citeIssues(question.cites, at, passages, this.maxCites));
 
       const key = normalizeText(`${question.prompt} ${question.display ?? ""}`);
       const words = wordSet(key);
@@ -100,7 +104,7 @@ export class QuizChecks {
       .filter(isRecord)
       .map((cite) => ({ passage: byLabel.get(str(cite.passage) ?? "") ?? passages.get(str(cite.passage) ?? ""), quote: str(cite.quote) ?? "" }))
       .filter((cite): cite is { passage: Passage; quote: string } => cite.passage !== undefined)
-      .slice(0, QUESTION_LIMITS.cites)
+      .slice(0, this.maxCites)
       .map(({ passage, quote }) => toCite(passage, quote));
     const fields = target.kind.normalize(raw);
     const prompt = str(raw.prompt) ?? "";
@@ -117,7 +121,7 @@ export class QuizChecks {
       feedback: { correct: str(feedback.correct) ?? "", incorrect: str(feedback.incorrect) ?? "" },
       // With no usable citation, the target's passages stand in with no
       // quote, so validation asks for one rather than losing the link.
-      cites: cites.length > 0 ? cites : target.passages.slice(0, QUESTION_LIMITS.cites).map((passage) => toCite(passage, "")),
+      cites: cites.length > 0 ? cites : target.passages.slice(0, this.maxCites).map((passage) => toCite(passage, "")),
     };
   }
 
@@ -170,10 +174,10 @@ function leakIssues(question: QuizQuestion, at: string, passages: Passage[]): Va
   });
 }
 
-function citeIssues(cites: QuestionCite[] | undefined, at: string, passages: Map<string, Passage>): ValidationIssue[] {
+function citeIssues(cites: QuestionCite[] | undefined, at: string, passages: Map<string, Passage>, maxCites: number): ValidationIssue[] {
   if (!Array.isArray(cites) || cites.length === 0) return [error(`${at}.cites`, "uncited", "every question cites the passage it tests")];
   const issues: ValidationIssue[] = [];
-  if (cites.length > QUESTION_LIMITS.cites) issues.push(error(`${at}.cites`, "too_many", `at most ${QUESTION_LIMITS.cites} passages`));
+  if (cites.length > maxCites) issues.push(error(`${at}.cites`, "too_many", `at most ${maxCites} passages`));
   cites.forEach((cite, position) => {
     const path = `${at}.cites[${position}]`;
     const passage = passages.get(cite.passageId);

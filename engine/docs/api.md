@@ -1078,6 +1078,34 @@ record of spend. A project with a running plan or a reply being written is
   with every problem in plain sentences when it cannot. A format that is not
   changed by hand answers `409 not_editable`.
 
+### Practising (Jan 1, 2027)
+
+Asking and answering in a made practice. What the words mean is in
+`practice.md`, "Practising".
+
+| Route | Request | Response | Errors |
+|---|---|---|---|
+| `GET /v1/outputs/:id/practice` | | `200 { practice }`; changes nothing | `404`; `409 not_a_practice` |
+| `POST /v1/outputs/:id/practice/next` | `{ make?: boolean }` | `200 { practice }` with the next question. The first call begins the practice, and may start a job that writes questions | as above |
+| `POST /v1/outputs/:id/practice/answer` | `{ question, response }` or `{ question, skip: true }` | `200 { answer: { question, outcome, earned } }` | as above; `404` unknown question; `400 invalid_request` when the response holds no answer |
+| `POST /v1/outputs/:id/practice/continue` | | `200 { practice }`: goes on without waiting for the next day; with nothing waiting it is `next` | as above |
+
+- `practice`: `{ state, levels: [{ id, name }], standings: [{ concept, track,
+  level, standing, passedAt? }], question?, making?, problem?, dueAt? }`.
+  `standing` is `climbing`, `reached` (waiting for its next day), `due` or
+  `learned`.
+- `state`: `new` (not begun), `ready` (ask `next`), `ask` (`question` is
+  open), `making` (none fits yet and some are being written: ask `next` again
+  in a couple of seconds; `making` is `{ written, of, step? }`), `stuck` (none
+  could be written; `problem` may say why, and `next` with `make: true` tries
+  again), `waiting` (until `dueAt`), `learned`, `empty` (every concept is off).
+- `question` is `{ id, question, track, level, target, concepts, links }`;
+  its own `question` is a quiz question (`quiz.md`) and the response is that
+  kind's. It stays open until it is answered or skipped.
+- An answer is kept once: sending another for the same question returns the
+  first. `outcome` is `right`, `partial`, `wrong` or `skipped`; `earned` is 0
+  to 1. A skipped question counts neither way and does not come back.
+
 ### Remaking one scene (Nov 23, 2026)
 
 From the talk thread on a made video, a person can ask for one scene of it to be made again, with a note; the rest

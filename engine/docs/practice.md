@@ -16,8 +16,9 @@ quote is checked word for word. The person's own agent writes it in one turn.
 How many concepts there are comes from the sources, never from a count in
 code. Once made it is fixed, except that the person can turn a concept off
 and on, give it a better name, sentence or topic, and reject a link and take
-that back. It asks no questions yet: the
-inventory is what questions will be built on.
+that back. The inventory never
+holds a question: those are written while the person practises, a few at a
+time, and kept beside it with their answers ("Practising", below).
 
 ## Where it appears
 
@@ -131,9 +132,82 @@ a quote cannot be changed. An id that is not there, or words that are empty,
 past their limit or another concept's name, answer `400 invalid_edit` and keep
 nothing.
 
+## Practising
+
+Questions are asked one at a time. Each has a **level** and is written for
+one concept, its **target**, and may use one or two linked ones with it.
+The person's answers move each concept up the levels until it is learned.
+Only the track `theory` is asked on so far: questions answered without
+calculating.
+
+| Level | Name | A question is at it when it contains |
+|---|---|---|
+| 1 | Remember | a request for what the idea is |
+| 2 | Understand | the idea in words or an example the source did not use |
+| 3 | Apply | a case new to the person, which one idea settles |
+| 4 | Analyze | several parts to tell apart or relate |
+| 5 | Evaluate | a claim or a method, and what to judge it by |
+
+The exact wording the writer gets is in
+`engine/src/engines/practice/progression/levels.ts`.
+
+### Progress
+
+Where a concept stands is never stored. It is replayed from the log, which
+is every answer and every time the person went on without waiting, by the
+practice's **rule** (`progression/`). The rule's id and every number it uses
+are copied into the practice when it begins, so a new default never moves
+anyone who has started. Another rule is another entry in
+`progression/registry.ts`.
+
+The rule today is the **ladder**. A concept starts at level 1. Two right
+answers in a row bring a question one level higher, and getting that right
+moves it up. A wrong answer starts the count again and takes nothing away.
+Every fifth question on a concept looks one level below, and only three
+misses there, of the last five, take it down. An answer counts half for the
+concepts a question used beside its target. At the top a concept has to be
+right in three sittings, the second a day after the first and the third
+three days after that; then it is `learned`. A day is 24 hours. Going on
+without waiting opens one sitting early and is kept in the log.
+
+### What is asked next
+
+What is due comes first, then the lowest level. A concept just asked about
+waits while about a third of the others are, and longer if it keeps being
+missed; it is put off, never ruled out. Which linked concepts go with it is
+chosen by code, not by the writer (`sets.ts`): links that suit the level,
+links not asked about yet, and partners near the same level score higher.
+Without a linked concept that fits, the question is on one. The question
+picked is kept until it is answered, so every client shows the same one.
+
+### How questions are written
+
+In batches of up to 12, each one turn of the person's agent, as a job of its
+own (`batch-maker.ts`). The first starts when the person begins, later ones
+only after they have answered. A batch is what they would meet if they got
+every question right. Each question is stored as soon as it passes its
+checks, so the first is shown while the rest are written. A batch that fails
+says why, and is tried again only when the person asks.
+
+A question is a quiz question (`quiz.md`), of a kind that suits its track,
+with the quiz's checks and grading, and up to 5 cites. It is turned back when
+it names a concept outside its target's, does not say what puts it at its
+level, needs a calculation, or repeats another. Whether it really is at its
+level is for the writer to judge; no check can tell. It keeps what each of
+its concepts said when it was written. A question is left out once one of its
+concepts is turned off or described differently, or one of its links is
+rejected, and it fits again when that is taken back.
+
+The routes are in `api.md`, "Practising"; the tables are in
+`migrations/0025_practice.sql`.
+
 ## Players
 
-The web shows the concepts under their topics, each opening to its cites, its
+The web opens on practising: what it is before the first question, then each
+question with its feedback at once, and the concepts it was on only after the
+answer, since a name can give it away. While there is nothing to show it says
+that questions are being written. When all that is left is waiting for
+another day it says when, and offers to go on now. Beside that, it shows the concepts under their topics, each opening to its cites, its
 method and its links, and all the links in one list, each with its reason and
 quotes beside it so the person can judge it. An open concept can be changed in
 place; one whose words are the person's says so and can be put back. Each

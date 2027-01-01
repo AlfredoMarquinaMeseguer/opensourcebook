@@ -133,7 +133,7 @@ export class OutputJobRunner implements JobRunner {
     const usage: UsageSink = budget;
 
     await run.progress("extracting", 0);
-    const sources = await this.loadSources(input);
+    const sources = await loadJobSources(this.options, input);
     run.signal.throwIfAborted();
 
     const ctx: EngineContext = {
@@ -326,31 +326,32 @@ export class OutputJobRunner implements JobRunner {
       console.warn(`Job ${jobId}: its making time was not kept: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+}
 
-  private async loadSources(input: OutputJobInput): Promise<NodeSource[]> {
-    const loaded: NodeSource[] = [];
-    for (const use of input.sources) {
-      const source = await this.options.repos.sources.get(use.sourceId);
-      if (!source) throw new JobFailure(`Source ${use.sourceId} does not exist.`, false, "source_missing");
-      try {
-        const extracted = await this.options.sources.ensureExtracted(source, input.contextText ? { contextText: input.contextText } : {});
-        loaded.push({
-          sourceId: source.id,
-          title: extracted.source.title,
-          envelope: extracted.envelope,
-          chunks: extracted.chunks,
-          ...(use.range ? { range: use.range } : {}),
-          ...(source.filePath ? { path: source.filePath } : {}),
-        });
-      } catch (error) {
-        // A missing upload will not appear on retry; anything else (a busy or
-        // failed extraction) might.
-        if (error instanceof SourceInputError) throw new JobFailure(error.message, false, "source_missing");
-        throw error;
-      }
+/** The text of a job's sources, each read first when it was not yet; the job fails in plain words when one is gone. */
+export async function loadJobSources(deps: Pick<OutputRunnerOptions, "repos" | "sources">, input: Pick<OutputJobInput, "sources" | "contextText">): Promise<NodeSource[]> {
+  const loaded: NodeSource[] = [];
+  for (const use of input.sources) {
+    const source = await deps.repos.sources.get(use.sourceId);
+    if (!source) throw new JobFailure(`Source ${use.sourceId} does not exist.`, false, "source_missing");
+    try {
+      const extracted = await deps.sources.ensureExtracted(source, input.contextText ? { contextText: input.contextText } : {});
+      loaded.push({
+        sourceId: source.id,
+        title: extracted.source.title,
+        envelope: extracted.envelope,
+        chunks: extracted.chunks,
+        ...(use.range ? { range: use.range } : {}),
+        ...(source.filePath ? { path: source.filePath } : {}),
+      });
+    } catch (error) {
+      // A missing upload will not appear on retry; anything else (a busy or
+      // failed extraction) might.
+      if (error instanceof SourceInputError) throw new JobFailure(error.message, false, "source_missing");
+      throw error;
     }
-    return loaded;
   }
+  return loaded;
 }
 
 /**
@@ -490,7 +491,7 @@ function readRemakeOf(raw: unknown): SceneRemakeOf | undefined {
 }
 
 /** A job's `settlePick`: a turn that names no agent gets one, or the job fails saying what to do. */
-function settlePickFor(settle: NonNullable<OutputRunnerOptions["settlePick"]>, ownerId: string): (scope: string, pick: TurnPick) => Promise<TurnPick> {
+export function settlePickFor(settle: NonNullable<OutputRunnerOptions["settlePick"]>, ownerId: string): (scope: string, pick: TurnPick) => Promise<TurnPick> {
   return async (scope, pick) => {
     let settled: TurnPick | undefined;
     try {

@@ -7,24 +7,26 @@ import { numberCites, type Cite } from "./blockData";
 import { CiteNotes } from "./CiteMarks";
 import { useStageTint } from "./look";
 import type { PlayerProps } from "./players";
+import { Practise } from "./Practise";
 import { asPractice, linkIsOn, type Concept, type ConceptLink } from "./practiceData";
 import { useChrome } from "./useChrome";
 import "./stage.css";
 import "./practice.css";
 
-type View = "concepts" | "links";
+type View = "practise" | "concepts" | "links";
 /** What can be said better about a concept. */
 type Words = Pick<Concept, "name" | "detail" | "group">;
 type Change = { concepts: Array<{ id: string; active?: boolean; putBack?: boolean } & Partial<Words>> } | { links: Array<{ id: string; active: boolean }> };
 
 /**
- * A practice (engine/docs/practice.md, "Players"): the concepts the sources
- * teach, under their topics, and the links between them, each with why and
+ * A practice (engine/docs/practice.md, "Players"): questions on the concepts
+ * the sources teach, one at a time (Practise.tsx), and beside them those
+ * concepts, under their topics, and the links between them, each with why and
  * the words it rests on. A concept opens to its cites and its links; the
  * person turns it off when they do not need it, says it in better words, and
  * rejects a link that is wrong, and can take each back. Each change is kept at once.
  */
-export function PracticePlayer({ output: given, sources, onOpenCite, here }: PlayerProps) {
+export function PracticePlayer({ output: given, sources, onOpenCite, here, aboutHere, active, complete }: PlayerProps) {
   const app = useContext(Ctx);
   // What was saved here shows until the output given is a new one (the plan reloaded it).
   const [saved, setSaved] = useState<{ from: PlayerProps["output"]; kept: PlayerProps["output"] }>();
@@ -32,7 +34,7 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
   const practice = useMemo(() => asPractice(output.payload), [output.payload]);
   const names = useMemo(() => new Map(sources.map((s) => [s.id, s.name])), [sources]);
   const tint = useStageTint(output.type);
-  const [view, setView] = useState<View>("concepts");
+  const [view, setView] = useState<View>(app?.client ? "practise" : "concepts");
   const [open, setOpen] = useState<string>();
   const [changing, setChanging] = useState<string>();
   // The concept whose Change button takes the focus back once its form is gone.
@@ -70,6 +72,8 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
   const on = practice.concepts.filter((c) => c.active).length;
   const linksOn = practice.links.filter(linkIsOn).length;
   const views: Array<{ id: View; label: string }> = [
+    // Practising is kept by the engine: with none to reach, the concepts are still here to read.
+    ...(client ? [{ id: "practise" as const, label: t("practise.tab") }] : []),
     { id: "concepts", label: t("practicePlayer.concepts", { on, n: practice.concepts.length }) },
     { id: "links", label: t("practicePlayer.links", { on: linksOn, n: practice.links.length }) },
   ];
@@ -83,7 +87,8 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     e.stopPropagation();
-    const next: View = view === "concepts" ? "links" : "concepts";
+    const at = views.findIndex((entry) => entry.id === view) + (e.key === "ArrowRight" ? 1 : -1);
+    const next = views[(at + views.length) % views.length]!.id;
     show(next);
     tabs.current[next]?.focus();
   };
@@ -125,7 +130,9 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
             </p>
           )}
           <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${view}`}>
-            {view === "concepts" ? (
+            {view === "practise" ? (
+              <Practise outputId={output.id} practice={practice} names={names} active={active} here={here} aboutHere={aboutHere} onOpenCite={onOpenCite} complete={complete} />
+            ) : view === "concepts" ? (
               practice.groups.length === 0 ? (
                 <p className="prc-quiet">{t("practicePlayer.noConcepts")}</p>
               ) : (

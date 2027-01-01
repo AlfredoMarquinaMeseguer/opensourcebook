@@ -8,10 +8,12 @@ import { numberCites } from "./blockData";
 import { CiteMarks } from "./CiteMarks";
 import { isNumber, progressField } from "./progress";
 import { useSwipe } from "./swipe";
-import { verdictWord, withoutVerdict } from "./verdict";
+import { withoutVerdict } from "./verdict";
 import { TeX } from "./TeX";
-import { asQuiz, gradeQuiz, outcomeOf, type Outcome, type Question, type Quiz, type Responses } from "./quizGrade";
+import { asQuiz, gradeQuiz, outcomeOf, type Outcome, type Quiz, type Responses } from "./quizGrade";
+import { bringIntoView } from "./quiz/intoView";
 import { pieceOf } from "./quiz/pieces";
+import { Verdict } from "./quiz/Verdict";
 import { clockNow, clockWords, minutesWords, msLeft, timing, warningFor } from "./quizClock";
 import { useChrome } from "./useChrome";
 import { t } from "../strings";
@@ -259,43 +261,6 @@ export function QuizPlayer({ output, sources, active = true, record, done, progr
         )}
       </div>
     </div>
-  );
-}
-
-/**
- * Scrolls the quiz's own card (or the screen holding it) so `el` is in view,
- * and never a feed around it: moving a feed would move to another thing.
- * On a page of its own, the page scrolls.
- */
-function bringIntoView(el: HTMLElement) {
-  const box = el.closest<HTMLElement>(".pstage, .screen9");
-  const scrolls = box && box.scrollHeight > box.clientHeight + 1;
-  if (!scrolls) {
-    if (!el.closest(".feed9, .pplay")) el.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-    return;
-  }
-  const r = el.getBoundingClientRect();
-  const b = box.getBoundingClientRect();
-  // Room for the button to go on, under it.
-  const below = r.bottom - (b.bottom - 96);
-  if (below > 0) box.scrollTo?.({ top: box.scrollTop + below, behavior: "smooth" });
-}
-
-/**
- * The verdict, said once in the player's own voice, then the explanation: the
- * picked option's own line when the quiz has one, then the question's
- * feedback. A verdict the written feedback opens with is left out
- * (verdict.ts), so the two never both speak.
- */
-function Verdict({ q, outcome, response }: { q: Question; outcome: Outcome; response: Responses[string] | undefined }) {
-  const piece = pieceOf(q.kind);
-  const own = piece?.said?.(q, response) ?? "";
-  const said = withoutVerdict(outcome === "right" ? q.feedback.correct : q.feedback.incorrect);
-  const lines = [own, said].filter((line, i, all) => line && all.indexOf(line) === i);
-  return (
-    <>
-      <b>{piece?.verdict?.(q, response, outcome) ?? verdictWord(outcome)}</b> {lines.join(" ")}
-    </>
   );
 }
 

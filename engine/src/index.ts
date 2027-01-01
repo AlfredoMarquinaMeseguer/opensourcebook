@@ -24,6 +24,7 @@
  *   POST|DELETE /v1/plans/:id/edges   POST /v1/plans/:id/(approve|start|cancel|resume)   POST /v1/plans/:id/maker
  *   GET /v1/outputs   GET /v1/outputs/:id   GET /v1/(projects|plans)/:id/(outputs|usage)
  *   GET /v1/plans/:id/videos   GET /v1/plans/:id/videos/zip   (a plan's finished videos, in one zip)
+ *   GET /v1/outputs/:id/practice   POST /v1/outputs/:id/practice/(next|answer|continue)
  *   POST /v1/outputs/:id/scenes/:scene/remake   (one scene of a made thing made again, as a new output)
  *   POST /v1/outputs/:id/review   POST /v1/outputs/:id/keep   (a finished thing reviewed once, as a new output beside it)
  *   GET|POST /v1/projects/:id/chats   GET|PATCH|DELETE /v1/chats/:id   POST /v1/chats/:id/messages
@@ -81,6 +82,7 @@ import {
   updatePlan,
 } from "./routes/plan-edits";
 import { downloadPlanVideos, editOutput, getOutput, listOutputs, listPlanOutputs, listPlanVideos, listProjectOutputs, planUsage, projectUsage } from "./routes/outputs";
+import { getPractice, practiceAction } from "./routes/practice";
 import { remakeScene } from "./routes/remake";
 import { keepReviewed, reviewAfter } from "./routes/review";
 import { makeInProject } from "./routes/make";
@@ -326,6 +328,9 @@ async function route(request: Request, deps: EngineDeps | undefined, ctx: Worker
   if (method === "GET" && output) return getOutput(request, decodeURIComponent(output[1]), deps);
   const edited = /^\/v1\/outputs\/([^/]+)\/payload$/.exec(path);
   if (method === "PUT" && edited) return editOutput(request, decodeURIComponent(edited[1]), deps);
+  const practised = /^\/v1\/outputs\/([^/]+)\/practice(?:\/(next|answer|continue))?$/.exec(path);
+  if (method === "GET" && practised && !practised[2]) return getPractice(request, decodeURIComponent(practised[1]!), deps, ctx);
+  if (method === "POST" && practised?.[2]) return practiceAction(request, decodeURIComponent(practised[1]!), practised[2] as "next" | "answer" | "continue", deps, ctx);
   const remade = /^\/v1\/outputs\/([^/]+)\/scenes\/([^/]+)\/remake$/.exec(path);
   if (method === "POST" && remade) return remakeScene(request, decodeURIComponent(remade[1]!), decodeURIComponent(remade[2]!), deps, ctx);
   const reviewed = /^\/v1\/outputs\/([^/]+)\/(review|keep)$/.exec(path);

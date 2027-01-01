@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import type { ApiClient } from "../api/client";
-import type { JsonObject, Output } from "../api/types";
+import type { JsonObject, Output, Practising } from "../api/types";
 import { Ctx } from "../app/context";
 import { now } from "../test/fakeEngine";
 import { PracticePlayer } from "./PracticePlayer";
@@ -29,6 +29,13 @@ function draw(props: Partial<PlayerProps> = {}, client?: Partial<ApiClient>) {
   const all: PlayerProps = { output: output(), finish: null, sources: [{ id: "s1", name: "Motion notes" }], go: vi.fn(), ...props };
   const wrap = (node: ReactNode) => (client ? <Ctx.Provider value={{ client: client as ApiClient, formats: [], edgeKinds: [], refreshInbox: () => undefined }}>{node}</Ctx.Provider> : node);
   return render(<MemoryRouter>{wrap(<PracticePlayer {...all} />)}</MemoryRouter>);
+}
+
+/** The same with an engine to save to, on the list of concepts. */
+async function drawConcepts(props: Partial<PlayerProps>, client: Partial<ApiClient>) {
+  const drawn = draw(props, { practice: vi.fn(async () => ({ state: "new", levels: [], standings: [] }) as Practising), ...client });
+  await userEvent.click(screen.getByRole("tab", { name: /^Concepts/ }));
+  return drawn;
 }
 
 describe("PracticePlayer", () => {
@@ -69,7 +76,7 @@ describe("PracticePlayer", () => {
   it("turns a concept off, sending only that, and shows its links off with it", async () => {
     const off: JsonObject = { ...payload, concepts: [concept("c1", "Speed", "Moving", { active: false }), ...(payload.concepts as JsonObject[]).slice(1)] };
     const editOutput = vi.fn(async () => output(off));
-    draw({}, { editOutput });
+    await drawConcepts({}, { editOutput });
     await userEvent.click(screen.getByRole("button", { name: "Turn off Speed" }));
     expect(editOutput).toHaveBeenCalledWith("o1", { concepts: [{ id: "c1", active: false }] });
     expect(await screen.findByRole("button", { name: "Turn on Speed" })).toBeInTheDocument();
@@ -80,7 +87,7 @@ describe("PracticePlayer", () => {
   it("changes a concept's words, sending only what differs, and shows them wherever it is named", async () => {
     const reworded: JsonObject = { ...payload, concepts: [concept("c1", "Average speed", "Rates", { detail: "What Speed is.", made: { name: "Speed", detail: "What Speed is.", group: "Moving" } }), ...(payload.concepts as JsonObject[]).slice(1)] };
     const editOutput = vi.fn(async () => output(reworded));
-    draw({}, { editOutput });
+    await drawConcepts({}, { editOutput });
     await userEvent.click(screen.getByRole("button", { name: /^Speed/ }));
     await userEvent.click(screen.getByRole("button", { name: "Change Speed" }));
     const form = screen.getByRole("form", { name: "Change Speed" });
@@ -105,7 +112,7 @@ describe("PracticePlayer", () => {
 
   it("keeps what was typed when it is refused, says why beside it, and Escape leaves it as it was", async () => {
     const editOutput = vi.fn(async () => Promise.reject(new Error('There is already a concept named "Force".')));
-    draw({}, { editOutput });
+    await drawConcepts({}, { editOutput });
     await userEvent.click(screen.getByRole("button", { name: /^Speed/ }));
     await userEvent.click(screen.getByRole("button", { name: "Change Speed" }));
     await userEvent.clear(screen.getByRole("textbox", { name: "Name" }));
@@ -122,7 +129,7 @@ describe("PracticePlayer", () => {
   it("rejects a link and offers to take it back", async () => {
     const rejected: JsonObject = { ...payload, links: [{ ...(payload.links as JsonObject[])[0]!, active: false }] };
     const editOutput = vi.fn(async () => output(rejected));
-    draw({}, { editOutput });
+    await drawConcepts({}, { editOutput });
     await userEvent.click(screen.getByRole("tab", { name: /^Links/ }));
     await userEvent.click(screen.getByRole("button", { name: "Reject the link: Speed is needed for Acceleration" }));
     expect(editOutput).toHaveBeenCalledWith("o1", { links: [{ id: "l1", active: false }] });
@@ -131,7 +138,7 @@ describe("PracticePlayer", () => {
   });
 
   it("says when a change could not be saved, and leaves things as they were", async () => {
-    draw({}, { editOutput: vi.fn(async () => Promise.reject(new Error("No answer from the engine."))) });
+    await drawConcepts({}, { editOutput: vi.fn(async () => Promise.reject(new Error("No answer from the engine."))) });
     await userEvent.click(screen.getByRole("button", { name: "Turn off Speed" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No answer from the engine.");
     await waitFor(() => expect(screen.getByRole("button", { name: "Turn off Speed" })).toBeEnabled());
