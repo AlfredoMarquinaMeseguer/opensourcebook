@@ -11,6 +11,8 @@ export interface Concept {
   method: Cite[];
   cites: Cite[];
   active: boolean;
+  /** What the maker wrote, while the person's words differ. */
+  made: { name: string; detail: string; group: string } | undefined;
 }
 
 /** One link between two concepts, with how its type reads from the first to the second. */
@@ -45,7 +47,7 @@ export function asPractice(payload: JsonObject | undefined): Practice {
   const concepts = arr(p.concepts)
     .filter(isObj)
     .filter((c) => str(c.id) !== "" && str(c.name) !== "")
-    .map((c): Concept => ({ id: str(c.id), name: str(c.name), detail: str(c.detail), group: str(c.group), method: citesOf(c.method), cites: citesOf(c.cites), active: c.active !== false }));
+    .map((c): Concept => ({ id: str(c.id), name: str(c.name), detail: str(c.detail), group: str(c.group), method: citesOf(c.method), cites: citesOf(c.cites), active: c.active !== false, made: isObj(c.made) ? { name: str(c.made.name), detail: str(c.made.detail), group: str(c.made.group) } : undefined }));
   const byId = new Map(concepts.map((c) => [c.id, c]));
   const labels = new Map(arr(p.linkTypes).filter(isObj).map((type) => [str(type.id), str(type.label)]));
   const links = arr(p.links)

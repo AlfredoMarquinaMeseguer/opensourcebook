@@ -400,14 +400,58 @@ describe("a practice changed by hand", () => {
     expect(back.ok && back.payload.concepts).toEqual(practice.concepts);
   });
 
-  it("changes nothing but on and off, whatever else is sent", () => {
+  it("gives a concept the person's words, and its links go with it", () => {
+    const practice = made();
+    const answer = editPractice(practice, { concepts: [{ id: "c1", name: " Average\n speed ", group: "MOTION", cites: [], tracks: [] }] }, "t");
+    if (!answer.ok) throw new Error(answer.problems.join());
+    expect(answer.payload.concepts[0]).toEqual({ ...practice.concepts[0], name: "Average speed", made: { name: "Speed", detail: "The distance covered in a unit of time.", group: "Motion" } });
+    expect(answer.payload.links).toEqual(practice.links);
+    expect(practiceAnchor(answer.payload, { link: "l1" })!.label).toContain("Average speed is needed for");
+    expect(practiceAnchor(answer.payload, { concept: "c1" })!.facts[0]).toContain('the maker wrote, in the group "Motion": "Speed: ');
+    // Changed again, it still goes back to the maker's words; typing those back does the same.
+    const again = editPractice(answer.payload, { concepts: [{ id: "c1", name: "Pace", group: "Rates" }] }, "t");
+    expect(again.ok && again.payload.concepts[0]!.made!.name).toBe("Speed");
+    for (const change of [{ putBack: true }, { name: "Speed", group: "Motion" }]) {
+      const back = editPractice((again as { payload: PracticePayload }).payload, { concepts: [{ id: "c1", ...change }] }, "t");
+      expect(back.ok && back.payload.concepts).toEqual(practice.concepts);
+    }
+  });
+
+  it("drops what was judged of a sentence while it is the person's own, and not for a new name", () => {
+    const practice = made();
+    practice.concepts[0]!.cites[0]!.support = { verdict: "supports" };
+    practice.concepts[0]!.method![0]!.support = { verdict: "partly", reason: "No unit is given." };
+    const renamed = editPractice(practice, { concepts: [{ id: "c1", name: "Pace" }] }, "t");
+    expect(renamed.ok && renamed.payload.concepts[0]!.cites[0]!.support).toEqual({ verdict: "supports" });
+    const reworded = editPractice(practice, { concepts: [{ id: "c1", detail: "How fast a thing goes." }] }, "t");
+    if (!reworded.ok) throw new Error(reworded.problems.join());
+    expect([...reworded.payload.concepts[0]!.cites, ...reworded.payload.concepts[0]!.method!].every((cite) => cite.support === undefined)).toBe(true);
+    const back = editPractice(reworded.payload, { concepts: [{ id: "c1", putBack: true }] }, "t");
+    expect(back.ok && back.payload.concepts).toEqual(practice.concepts);
+  });
+
+  it("refuses words that are empty, too long or another concept's name, and keeps nothing of them", () => {
+    const refused = (change: Record<string, unknown>) => {
+      const answer = editPractice(made(), { concepts: [{ id: "c1", ...change }] }, "t");
+      return answer.ok ? [] : answer.problems;
+    };
+    expect(refused({ name: "  " })).toEqual(["Write the name."]);
+    expect(refused({ detail: "x".repeat(PRACTICE_LIMITS.detail + 1) })).toEqual(["The description has 401 characters; it holds 400."]);
+    expect(refused({ name: "velocity" })).toEqual(['There is already a concept named "velocity".']);
+    const taken = editPractice(made(), { concepts: [{ id: "c1", name: "Pace" }, { id: "c3", name: "Speed" }] }, "t");
+    expect(taken.ok).toBe(true);
+    const back = editPractice((taken as { payload: PracticePayload }).payload, { concepts: [{ id: "c1", putBack: true }] }, "t");
+    expect(back).toEqual({ ok: false, problems: ['There is already a concept named "Speed".'] });
+  });
+
+  it("changes nothing of a link but on and off, whatever else is sent", () => {
     const answer = editPractice(made(), { links: [{ id: "l1", active: false, reason: "Mine.", cites: [] }] }, "t");
     expect(answer.ok && answer.payload.links[0]).toEqual({ ...made().links[0], active: false });
   });
 
   it("refuses what it cannot read, in plain sentences", () => {
     const refused = editPractice(made(), { concepts: [{ id: "c9", active: false }, { id: "c1" }], links: "all" }, "t");
-    expect(refused).toEqual({ ok: false, problems: ['There is no concept "c9" here.', "Each concept needs its id and whether it is on.", "Send the links as a list."] });
+    expect(refused).toEqual({ ok: false, problems: ['There is no concept "c9" here.', 'Say what to change on the concept "c1".', "Send the links as a list."] });
     expect(editPractice(made(), {}, "t").ok).toBe(false);
   });
 

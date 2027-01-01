@@ -3,7 +3,7 @@
  * inventory of what the sources teach, as concepts and the links between
  * them. Every concept and every link rests on passages, quoted word for
  * word. It is fixed once it is made; the person can turn a concept off and
- * on, and reject a link and take that back.
+ * on, say it in better words, and reject a link and take that back.
  */
 import type { CiteSupport } from "../../chat/cite-support";
 import { MAX_CITE_SPOT } from "../../sources/passages";
@@ -58,6 +58,14 @@ export interface PracticeConcept {
   active: boolean;
   /** Its place in the order the sources teach it, from 1. */
   position: number;
+  /** What the maker wrote, there exactly while the person's words differ, so they can go back to it. */
+  made?: {
+    name: string;
+    detail: string;
+    group: string;
+    /** What was judged of `cites` then `method` against the maker's `detail`, while the person's differs. */
+    support?: Array<CiteSupport | null>;
+  };
 }
 
 export interface PracticeLink {

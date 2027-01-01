@@ -21,7 +21,7 @@ export function practiceAnchor(practice: PracticePayload, at: JsonValue): Anchor
   return {
     label: `at "${short(concept.name)}"`,
     facts: [
-      `The person is looking at this concept, in the group "${concept.group}": "${concept.name}: ${concept.detail}"${concept.active ? "" : " They turned it off."}`,
+      `The person is looking at this concept, in the group "${concept.group}": "${concept.name}: ${concept.detail}"${concept.active ? "" : " They turned it off."}${concept.made ? ` They changed its words; the maker wrote, in the group "${concept.made.group}": "${concept.made.name}: ${concept.made.detail}"` : ""}`,
       ...quotes([...concept.cites, ...(concept.method ?? [])]),
       ...links.filter((entry) => entry.from === concept.id || entry.to === concept.id).map((entry) => `A link here: ${linkFact(entry)}`),
     ],

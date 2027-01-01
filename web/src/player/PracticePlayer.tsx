@@ -1,6 +1,6 @@
 import { useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Ctx } from "../app/context";
-import { OutlineButton } from "../design/Buttons";
+import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { t } from "../strings";
 import { numberCites, type Cite } from "./blockData";
@@ -13,14 +13,16 @@ import "./stage.css";
 import "./practice.css";
 
 type View = "concepts" | "links";
-type Change = { concepts: Array<{ id: string; active: boolean }> } | { links: Array<{ id: string; active: boolean }> };
+/** What can be said better about a concept. */
+type Words = Pick<Concept, "name" | "detail" | "group">;
+type Change = { concepts: Array<{ id: string; active?: boolean; putBack?: boolean } & Partial<Words>> } | { links: Array<{ id: string; active: boolean }> };
 
 /**
  * A practice (engine/docs/practice.md, "Players"): the concepts the sources
  * teach, under their topics, and the links between them, each with why and
  * the words it rests on. A concept opens to its cites and its links; the
- * person turns it off when they do not need it, and rejects a link that is
- * wrong, and can take either back. Each change is kept at once.
+ * person turns it off when they do not need it, says it in better words, and
+ * rejects a link that is wrong, and can take each back. Each change is kept at once.
  */
 export function PracticePlayer({ output: given, sources, onOpenCite, here }: PlayerProps) {
   const app = useContext(Ctx);
@@ -32,6 +34,9 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
   const tint = useStageTint(output.type);
   const [view, setView] = useState<View>("concepts");
   const [open, setOpen] = useState<string>();
+  const [changing, setChanging] = useState<string>();
+  // The concept whose Change button takes the focus back once its form is gone.
+  const [left, setLeft] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
   const base = useId();
@@ -52,8 +57,10 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
         setProblem(undefined);
         try {
           setSaved({ from: given, kept: await client.editOutput(output.id, body) });
+          return true;
         } catch (error) {
           setProblem(error instanceof Error ? error.message : t("practicePlayer.notSaved"));
+          return false;
         } finally {
           setSaving(false);
         }
@@ -66,13 +73,32 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
     { id: "concepts", label: t("practicePlayer.concepts", { on, n: practice.concepts.length }) },
     { id: "links", label: t("practicePlayer.links", { on: linksOn, n: practice.links.length }) },
   ];
+  const show = (next: View) => {
+    if (next === view) return;
+    setChanging(undefined);
+    setProblem(undefined);
+    setView(next);
+  };
   const roam = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     e.stopPropagation();
     const next: View = view === "concepts" ? "links" : "concepts";
-    setView(next);
+    show(next);
     tabs.current[next]?.focus();
+  };
+  const startChanging = (id: string) => {
+    setProblem(undefined);
+    setChanging(id);
+  };
+  const stopChanging = () => {
+    setProblem(undefined);
+    setLeft(changing);
+    setChanging(undefined);
+  };
+  /** Keeps a concept's new words; the form stays, with why, when they could not be kept. */
+  const reword = async (id: string, words: Partial<Words> | { putBack: true }) => {
+    if (Object.keys(words).length === 0 || (await change?.({ concepts: [{ id, ...words }] }))) stopChanging();
   };
   const linkRow = (link: ConceptLink) => (
     <LinkRow key={link.id} link={link} marks={marksOf(link.cites)} names={names} onOpenCite={onOpenCite} saving={saving} onHere={here && (() => here({ link: link.id }))} onSwitch={change && ((active) => void change({ links: [{ id: link.id, active }] }))} />
@@ -88,12 +114,12 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
           </header>
           <div className="prc-tabs" role="tablist" aria-label={t("practicePlayer.show")} onKeyDown={roam}>
             {views.map(({ id, label }) => (
-              <button key={id} ref={(el) => void (tabs.current[id] = el)} type="button" role="tab" id={`${base}-${id}`} aria-controls={`${base}-panel`} aria-selected={view === id} tabIndex={view === id ? 0 : -1} onClick={() => setView(id)}>
+              <button key={id} ref={(el) => void (tabs.current[id] = el)} type="button" role="tab" id={`${base}-${id}`} aria-controls={`${base}-panel`} aria-selected={view === id} tabIndex={view === id ? 0 : -1} onClick={() => show(id)}>
                 {label}
               </button>
             ))}
           </div>
-          {problem && (
+          {problem && !changing && (
             <p className="prc-problem" role="alert">
               {problem}
             </p>
@@ -115,11 +141,25 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here }: Pla
                           onOpen={() => {
                             const opens = open !== concept.id;
                             setOpen(opens ? concept.id : undefined);
+                            setChanging(undefined);
+                            setLeft(undefined);
+                            setProblem(undefined);
                             if (opens) here?.({ concept: concept.id });
                           }}
                           saving={saving}
                           onSwitch={change && ((active) => void change({ concepts: [{ id: concept.id, active }] }))}
                         >
+                          {change &&
+                            (changing === concept.id ? (
+                              <ConceptForm concept={concept} topics={practice.groups.map((g) => g.name).filter(Boolean)} saving={saving} problem={problem} onSave={(words) => void reword(concept.id, words)} onCancel={stopChanging} />
+                            ) : (
+                              <p className="prc-change">
+                                <OutlineButton autoFocus={left === concept.id} onClick={() => startChanging(concept.id)} aria-label={t("practicePlayer.changeNamed", { name: concept.name })}>
+                                  {t("practicePlayer.change")}
+                                </OutlineButton>
+                                {concept.made && <span>{t("practicePlayer.makerWrote", { name: concept.made.name, detail: concept.made.detail })}</span>}
+                              </p>
+                            ))}
                           <CiteNotes marks={marksOf(concept.cites)} names={names} onOpen={onOpenCite} />
                           {concept.method.length > 0 && (
                             <>
@@ -159,6 +199,7 @@ function ConceptRow({ concept, open, onOpen, saving, onSwitch, children }: { con
           <span>
             <b>{concept.name}</b>
             {!concept.active && <small>{t("practicePlayer.off")}</small>}
+            {concept.made && <small>{t("practicePlayer.changedByYou")}</small>}
             <span className="prc-detail">{concept.detail}</span>
           </span>
         </button>
@@ -170,6 +211,64 @@ function ConceptRow({ concept, open, onOpen, saving, onSwitch, children }: { con
       </div>
       {open && <div className="prc-more">{children}</div>}
     </li>
+  );
+}
+
+/** A concept's name, description and topic to change. Only what differs is sent, and its quotes stay as they are. */
+function ConceptForm({ concept, topics, saving, problem, onSave, onCancel }: { concept: Concept; topics: string[]; saving: boolean; problem: string | undefined; onSave: (words: Partial<Words> | { putBack: true }) => void; onCancel: () => void }) {
+  const [words, setWords] = useState<Words>({ name: concept.name, detail: concept.detail, group: concept.group });
+  const list = useId();
+  const set = (key: keyof Words) => (e: { target: { value: string } }) => setWords({ ...words, [key]: e.target.value });
+  const differs = Object.fromEntries((["name", "detail", "group"] as const).filter((key) => words[key].trim() !== concept[key]).map((key) => [key, words[key]])) as Partial<Words>;
+  return (
+    <form
+      className="prc-form"
+      aria-label={t("practicePlayer.changeNamed", { name: concept.name })}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!saving) onSave(differs);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onCancel();
+      }}
+    >
+      <label>
+        {t("practicePlayer.name")}
+        <input value={words.name} autoFocus onChange={set("name")} />
+      </label>
+      <label>
+        {t("practicePlayer.detail")}
+        <textarea rows={3} value={words.detail} onChange={set("detail")} />
+      </label>
+      <label>
+        {t("practicePlayer.group")}
+        <input value={words.group} list={list} onChange={set("group")} />
+      </label>
+      <datalist id={list}>
+        {topics.map((topic) => (
+          <option key={topic} value={topic} />
+        ))}
+      </datalist>
+      <p className="prc-quiet">{t("practicePlayer.quotesStay")}</p>
+      {problem && (
+        <p className="prc-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      <div className="prc-formend">
+        <PrimaryButton type="submit" disabled={saving || (["name", "detail", "group"] as const).some((key) => !words[key].trim())}>
+          {t("practicePlayer.save")}
+        </PrimaryButton>
+        <OutlineButton onClick={onCancel}>{t("practicePlayer.cancel")}</OutlineButton>
+        {concept.made && (
+          <OutlineButton disabled={saving} onClick={() => onSave({ putBack: true })}>
+            {t("practicePlayer.putBack")}
+          </OutlineButton>
+        )}
+      </div>
+    </form>
   );
 }
 

@@ -15,7 +15,8 @@ between them, each with why it is there and the passages that make it. Every
 quote is checked word for word. The person's own agent writes it in one turn.
 How many concepts there are comes from the sources, never from a count in
 code. Once made it is fixed, except that the person can turn a concept off
-and on, and reject a link and take that back. It asks no questions yet: the
+and on, give it a better name, sentence or topic, and reject a link and take
+that back. It asks no questions yet: the
 inventory is what questions will be built on.
 
 ## Where it appears
@@ -59,6 +60,7 @@ inventory is what questions will be built on.
 | `method` | The passages that teach how to do it: there exactly when `tracks` has `exercises`. |
 | `active` | False once the person turned it off. |
 | `position` | Its place in the order the sources teach it, from 1. |
+| `made` | There exactly while the person's words differ from the maker's: the maker's `name`, `detail` and `group`, and in `support` what was judged of `cites` then `method` while the person's `detail` differs. |
 
 ## Link
 
@@ -111,12 +113,28 @@ the end, as for the other shapes (`support` on the cite).
 { "concepts": [ { "id": "c2", "active": false } ], "links": [ { "id": "l5", "active": true } ] }
 ```
 
-Either list may be left out, and what is not named stays as it is. Nothing
-else sent is read: no concept, link, word or cite can be added this way. An id
-that is not there answers `400 invalid_edit` and keeps nothing.
+Either list may be left out, and what is not named stays as it is. A concept
+also takes `name`, `detail` and `group`, each alone or together, or
+`"putBack": true` for the maker's words:
+
+```json
+{ "concepts": [ { "id": "c2", "name": "Average speed" } ] }
+```
+
+The words are the person's from then on, and `made` keeps the maker's. Links
+hold a concept's id, so they stay as they are. A verdict on a cite judged the
+maker's sentence, so it goes while `detail` is the person's own and comes back
+with the maker's. A topic typed as one that exists joins it.
+
+Nothing else sent is read: no concept, link or cite can be added this way, and
+a quote cannot be changed. An id that is not there, or words that are empty,
+past their limit or another concept's name, answer `400 invalid_edit` and keep
+nothing.
 
 ## Players
 
 The web shows the concepts under their topics, each opening to its cites, its
 method and its links, and all the links in one list, each with its reason and
-quotes beside it so the person can judge it. Each change is kept at once.
+quotes beside it so the person can judge it. An open concept can be changed in
+place; one whose words are the person's says so and can be put back. Each
+change is kept at once.

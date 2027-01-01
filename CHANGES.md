@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2027-01-01
 
+- In a practice you can change a concept's name, description and topic, and put the maker's words back.
 - Fixed: with the check on cites turned on, an item with hundreds of cites could come back with every one marked as not judged. Long lists are now checked in parts.
 
 ## 2026-12-31

@@ -77,6 +77,48 @@ describe("PracticePlayer", () => {
     expect(screen.getByText("Off, as Speed is off")).toBeInTheDocument();
   });
 
+  it("changes a concept's words, sending only what differs, and shows them wherever it is named", async () => {
+    const reworded: JsonObject = { ...payload, concepts: [concept("c1", "Average speed", "Rates", { detail: "What Speed is.", made: { name: "Speed", detail: "What Speed is.", group: "Moving" } }), ...(payload.concepts as JsonObject[]).slice(1)] };
+    const editOutput = vi.fn(async () => output(reworded));
+    draw({}, { editOutput });
+    await userEvent.click(screen.getByRole("button", { name: /^Speed/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Change Speed" }));
+    const form = screen.getByRole("form", { name: "Change Speed" });
+    const name = within(form).getByRole("textbox", { name: "Name" });
+    expect(name).toHaveFocus();
+    await userEvent.clear(name);
+    expect(within(form).getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(name, "Average speed");
+    const topic = within(form).getByRole("combobox", { name: "Topic" });
+    await userEvent.clear(topic);
+    await userEvent.type(topic, "Rates{Enter}");
+    expect(editOutput).toHaveBeenCalledWith("o1", { concepts: [{ id: "c1", name: "Average speed", group: "Rates" }] });
+    const moved = await screen.findByRole("region", { name: "Rates" });
+    expect(within(moved).getByText("Changed by you")).toBeInTheDocument();
+    expect(within(moved).getByText("The maker wrote: Speed. What Speed is.")).toBeInTheDocument();
+    expect(within(moved).getByRole("button", { name: "Change Average speed" })).toHaveFocus();
+    expect(moved).toHaveTextContent("Average speed is needed for Acceleration");
+    await userEvent.click(within(moved).getByRole("button", { name: "Change Average speed" }));
+    await userEvent.click(screen.getByRole("button", { name: "Put the maker's words back" }));
+    expect(editOutput).toHaveBeenLastCalledWith("o1", { concepts: [{ id: "c1", putBack: true }] });
+  });
+
+  it("keeps what was typed when it is refused, says why beside it, and Escape leaves it as it was", async () => {
+    const editOutput = vi.fn(async () => Promise.reject(new Error('There is already a concept named "Force".')));
+    draw({}, { editOutput });
+    await userEvent.click(screen.getByRole("button", { name: /^Speed/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Change Speed" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: "Name" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Force");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await within(screen.getByRole("form")).findByRole("alert")).toHaveTextContent('There is already a concept named "Force".');
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Force");
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "{Escape}");
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change Speed" })).toHaveFocus();
+  });
+
   it("rejects a link and offers to take it back", async () => {
     const rejected: JsonObject = { ...payload, links: [{ ...(payload.links as JsonObject[])[0]!, active: false }] };
     const editOutput = vi.fn(async () => output(rejected));

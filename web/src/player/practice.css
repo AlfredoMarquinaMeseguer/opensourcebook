@@ -27,6 +27,16 @@
 .prc-detail { display: block; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .prc-more { padding: 0 0 var(--space-16) var(--space-24); }
 
+.prc-change { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8) var(--space-12); margin: 0 0 var(--space-12); }
+.prc-change .obtn { padding: 4px 12px; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 650; }
+.prc-change span { flex: 1 1 240px; min-width: 0; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); overflow-wrap: anywhere; }
+.prc-form { display: flex; flex-direction: column; gap: var(--space-12); margin: 0 0 var(--space-16); }
+.prc-form label { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 650; }
+.prc-form input, .prc-form textarea { width: 100%; box-sizing: border-box; padding: var(--space-8) 10px; border: 1px solid var(--borderStrong); border-radius: var(--r-8); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: 400; }
+.prc-form textarea { resize: vertical; }
+.prc-form .prc-quiet, .prc-form .prc-problem { margin: 0; }
+.prc-formend { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+
 .prc-links { display: flex; flex-direction: column; gap: var(--space-12); }
 .prc-page [role="tabpanel"] > .prc-quiet, .prc-page [role="tabpanel"] > .prc-links { margin-top: var(--space-16); }
 .prc-link { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--r-12); }
