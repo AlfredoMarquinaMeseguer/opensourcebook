@@ -47,14 +47,14 @@ function draw(props: Partial<PlayerProps> = {}, client?: Partial<ApiClient>, for
 
 /** The same with an engine to save to, on the list of concepts. */
 async function drawConcepts(props: Partial<PlayerProps>, client: Partial<ApiClient>) {
-  const drawn = draw(props, { practice: vi.fn(async () => ({ state: "new", levels: [], standings: [] }) as Practising), ...client });
+  const drawn = draw(props, { practice: vi.fn(async () => ({ state: "new", levels: [], standings: [], summary: { answered: 0, skips: 0 } }) as Practising), ...client });
   await userEvent.click(screen.getByRole("tab", { name: /^Concepts/ }));
   return drawn;
 }
 
 describe("PracticePlayer", () => {
   it("changes its settings in a tab of their own, under their heading, starting from what is kept", async () => {
-    const practice = vi.fn(async () => ({ state: "new", levels: [], standings: [] }) as Practising);
+    const practice = vi.fn(async () => ({ state: "new", levels: [], standings: [], summary: { answered: 0, skips: 0 } }) as Practising);
     const practiceSettings = vi.fn().mockRejectedValueOnce(new Error("No connection.")).mockResolvedValue({ ...output(), settings: { batchesPerVisit: 4, agent: "agent" } });
     draw({ output: { ...output(), settings: { agent: "agent" } } as Output }, { practice, practiceSettings }, [format]);
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Practise", "Concepts: 3 of 3 on", "Links: 1 of 1 on", "Settings"]);
@@ -94,6 +94,35 @@ describe("PracticePlayer", () => {
     expect(onOpenCite).toHaveBeenCalledWith(cite("speed comes first"));
     // With nowhere to save, nothing can be turned off here.
     expect(screen.queryByRole("button", { name: /Turn off|Reject/ })).toBeNull();
+  });
+
+  it("shows where each concept stands, in the list and on the map, and does the same from the map", async () => {
+    const levels = [{ id: 1, name: "Remember", colorSlot: 7 }, { id: 2, name: "Understand", colorSlot: 2 }];
+    const stand = (id: string, level: number, standing: "climbing" | "learned") => ({ concept: id, track: "theory", level, standing });
+    const practice = vi.fn(async (): Promise<Practising> => ({ state: "ready", levels, standings: [stand("c1", 2, "learned"), stand("c2", 1, "climbing"), stand("c3", 1, "climbing")], summary: { answered: 4, skips: 0 } }));
+    const off = { ...payload, concepts: [{ ...(payload.concepts as JsonObject[])[0]!, active: false }, ...(payload.concepts as JsonObject[]).slice(1)] };
+    const editOutput = vi.fn(async () => output(off));
+    const here = vi.fn();
+    draw({ here }, { practice, editOutput });
+    expect(await screen.findByText("1 of 3 learned")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Concepts at each level" })).toHaveTextContent(/1Remember 67%.*2Understand 33%/);
+    await userEvent.click(screen.getByRole("tab", { name: /^Concepts/ }));
+    expect(screen.getByRole("button", { name: /^Speed/ })).toHaveTextContent("Understand · Learned");
+
+    await userEvent.click(screen.getByRole("button", { name: "Map" }));
+    const map = screen.getByRole("region", { name: "The map" });
+    expect(within(map).getByText("Moving")).toBeInTheDocument();
+    await userEvent.click(within(map).getByRole("button", { name: "Acceleration, Level 1: Remember" }));
+    expect(here).toHaveBeenLastCalledWith({ concept: "c2" });
+    // A link leads to the concept at its other end.
+    await userEvent.click(within(screen.getByRole("region", { name: "Acceleration" })).getByRole("button", { name: "Speed" }));
+    const speed = screen.getByRole("region", { name: "Speed" });
+    expect(within(speed).getByText("Speed in the source")).toBeInTheDocument();
+    const before = practice.mock.calls.length;
+    await userEvent.click(within(speed).getByRole("button", { name: "Turn off Speed" }));
+    expect(editOutput).toHaveBeenCalledWith("o1", { concepts: [{ id: "c1", active: false }] });
+    expect(await within(map).findByRole("button", { name: "Speed, Off" })).toBeInTheDocument();
+    expect(practice.mock.calls.length).toBe(before + 1);
   });
 
   it("says so when a concept stands on its own", async () => {

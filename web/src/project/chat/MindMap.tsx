@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { MindMapLink, MindMapNode, MindMapPiece } from "../../api/types";
 import { Icon } from "../../design/Icon";
+import { useBoxSize } from "../../design/useBoxSize";
 import { fitMap, layoutMindMap, linksOf, MAP_ASPECT, MAP_LAID_OUT, type PlacedNode } from "../mindMap";
 import { Cites, UnknownPieceView, Words } from "../pieceViews";
 import type { PieceProps } from "../pieces";
@@ -12,26 +13,6 @@ const plain = (text: string) => text.replace(/\[([^\]\n]+)\]\(cite:\d+\)/g, "$1"
 
 /** How far the map can be zoomed in the full view, as a share of its fitted size. */
 const ZOOM = { min: 0.6, max: 2.4, step: 0.2 };
-
-/** The inner size of a box, kept up to date as it changes; undefined until it is measured. */
-function useBoxSize(el: HTMLElement | null): { w: number; h: number } | undefined {
-  const [size, setSize] = useState<{ w: number; h: number }>();
-  useLayoutEffect(() => {
-    if (!el) return;
-    const read = () => {
-      const style = getComputedStyle(el);
-      const w = el.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0");
-      const h = el.clientHeight - parseFloat(style.paddingTop || "0") - parseFloat(style.paddingBottom || "0");
-      setSize((old) => (w > 0 ? (old && old.w === w && old.h === h ? old : { w, h }) : undefined));
-    };
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(read);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [el]);
-  return size;
-}
 
 /**
  * The map fitted to its box: as wide as the box (and, given a height, no

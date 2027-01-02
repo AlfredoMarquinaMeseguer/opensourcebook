@@ -12,6 +12,17 @@
 .prc-tabs button { padding: 6px 14px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font: inherit; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 650; cursor: pointer; }
 .prc-tabs button[aria-selected="true"] { background: var(--primarySoft); color: var(--primaryText); }
 
+/* How far the concepts have come: a bar with a part per level, and its levels in words under it. */
+.lvb { margin: var(--space-16) 0 0; }
+.lvb-bar { display: flex; gap: 2px; height: 10px; border-radius: 4px; overflow: hidden; }
+.lvb-bar i { flex: 1 1 0; min-width: 4px; background: var(--lv-fg); }
+.lvb ul { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-16); margin: var(--space-8) 0 0; padding: 0; list-style: none; font-size: var(--fs-label); line-height: 18px; }
+.lvb li { display: flex; align-items: center; gap: 6px; }
+.lvb li.none { color: var(--mutedText); }
+.lvb li b { font-variant-numeric: tabular-nums; }
+.lv-n { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--lv-bg); color: var(--lv-fg); font-size: 11px; line-height: 1; font-weight: 750; }
+.prc-row small.prc-lv { display: inline-flex; align-items: center; gap: 6px; }
+
 .prc-group { margin: var(--space-24) 0 0; }
 .prc-concept { border-top: 1px solid var(--border); }
 .prc-row { display: flex; align-items: flex-start; gap: var(--space-12); }
@@ -50,14 +61,50 @@
 .prc-settings .prc-quiet, .prc-settings .prc-problem { margin: 0; }
 .prc-settings .prc-formend { align-items: center; }
 
+/* The map: topics as areas in rows, their concepts inside. Its buttons are the chat's mind map's. */
+.prc-shape { display: flex; margin: var(--space-16) 0 0; }
+.prc-shape .seg { width: 200px; }
+.prc-shape .seg button { flex: 1; }
+.cmap { margin: var(--space-12) 0 0; border: 1px solid var(--border); border-radius: var(--r-12); overflow: hidden; }
+.cmap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--border); }
+.cmap-bar small { flex: 1; min-width: 12em; color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }
+.cmap .mm-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--fill); color: var(--text); font: inherit; font-size: var(--fs-label); font-weight: 600; cursor: pointer; }
+.cmap .mm-btn:disabled { opacity: .45; cursor: default; }
+.cmap-frame { height: min(62vh, 520px); }
+.cmap-window { box-sizing: border-box; height: 100%; overflow: auto; overscroll-behavior: contain; background: var(--bg); cursor: grab; }
+.cmap-window:active { cursor: grabbing; }
+.cmap-size { position: relative; margin: 0 auto; overflow: hidden; }
+.cmap-ground { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; }
+.cmap-ground svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.cmap-topic { position: absolute; box-sizing: border-box; padding: 12px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.cmap-topic b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 20px; }
+.cmap-ground line { stroke: var(--borderStrong); stroke-width: 1.5; }
+.cmap-ground line.across { opacity: .35; }
+.cmap-ground line.lit { stroke: var(--primary); stroke-width: 2.25; }
+.cmap-ground marker path { fill: var(--borderStrong); }
+.cmap-ground marker.lit path { fill: var(--primary); }
+.cmap-spot { position: absolute; transform: translate(-50%, -50%); box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 8px; border: 1.5px solid var(--lv-fg, var(--borderStrong)); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-label); line-height: 16px; font-weight: 600; text-align: center; cursor: pointer; }
+.cmap-spot span { min-width: 0; overflow-wrap: anywhere; }
+.cmap-spot i { display: grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--lv-bg); color: var(--lv-fg); font-size: 10.5px; line-height: 1; font-style: normal; font-weight: 750; }
+.cmap-spot.learned i { background: var(--lv-fg); color: var(--surface); }
+.cmap-spot.off { border-style: dashed; color: var(--mutedText); opacity: .8; }
+.cmap-spot[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--primary); }
+.cmap-ground.far .cmap-spot, .cmap-ground.far svg { opacity: .3; }
+.cmap-ground.far .cmap-spot { background: var(--lv-fg, var(--borderStrong)); }
+.cmap-ground.far .cmap-spot > * { visibility: hidden; }
+.cmap-go { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2em; padding: .3em; border: 0; border-radius: 16px; background: none; color: var(--text); font: inherit; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
+.cmap-go span { max-width: 100%; box-sizing: border-box; padding: .2em .45em; border-radius: .5em; background: color-mix(in srgb, var(--surface) 86%, transparent); overflow-wrap: break-word; }
+.cmap-go small { color: var(--mutedText); font-size: .85em; font-weight: 600; }
+.cmap-go:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.cmap-go:focus-visible, .cmap-spot:focus-visible, .cmap-window:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.prc-chosen { margin: var(--space-12) 0 0; }
+.prc-go { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-decoration-color: var(--borderStrong); text-underline-offset: 3px; cursor: pointer; }
+
 /* Practising: one question, or where the person stands, in the same page as the concepts. */
 .prc-ask { display: flex; flex-direction: column; gap: var(--space-12); margin: var(--space-20) 0 0; }
 .prc-ask > * { min-width: 0; }
 .prc-page .prc-ask .qzprompt { margin: 0; color: inherit; font-size: var(--fs-heading); line-height: var(--lh-heading); font-weight: 650; letter-spacing: -.01em; text-transform: none; overflow-wrap: anywhere; }
 .prc-page .prc-says { margin: 0; color: inherit; font-size: var(--fs-heading); line-height: var(--lh-heading); font-weight: 650; letter-spacing: -.01em; text-transform: none; }
-.prc-ask .prc-quiet, .prc-ask .prc-problem { margin: 0; }
+.prc-ask .prc-quiet, .prc-ask .prc-problem, .prc-ask > p { margin: 0; }
 .prc-ask .fb2 .prc-quiet { margin-top: var(--space-8); }
 .prc-ask > .pbtn, .prc-ask > .obtn { align-self: flex-start; }
-.prc-levels { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.prc-levels li { display: flex; justify-content: space-between; gap: var(--space-12); padding: var(--space-8) 0; border-top: 1px solid var(--border); font-size: var(--fs-caption); line-height: var(--lh-caption); }
-.prc-levels b { font-variant-numeric: tabular-nums; }

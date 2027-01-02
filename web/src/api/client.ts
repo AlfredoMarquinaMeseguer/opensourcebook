@@ -626,7 +626,7 @@ export class ApiClient {
   async practiceSettings(id: string, settings: JsonObject): Promise<Output> {
     return (await this.request<{ output: Output }>("PUT", `/v1/outputs/${enc(id)}/practice/settings`, { json: settings })).output;
   }
-  /** Goes on without waiting for the next day. */
+  /** Goes on without waiting for the next day, or after every concept is learned. */
   async practiceContinue(id: string): Promise<Practising> {
     return (await this.request<{ practice: Practising }>("POST", `/v1/outputs/${enc(id)}/practice/continue`, { json: { visit: visitId() } })).practice;
   }

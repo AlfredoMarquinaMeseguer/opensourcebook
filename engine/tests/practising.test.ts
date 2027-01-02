@@ -214,6 +214,61 @@ describe("practising", () => {
     expect(new Set(answers.map((answer) => answer.questionId)).size).toBe(answers.length);
   });
 
+  it("keeps going after the end: learned concepts in turn at the top, a miss changes nothing, and a new one brings the end back", async () => {
+    const t = await setup();
+    await t.call("PUT", "/practice/settings", { batchesPerVisit: 0 });
+    await t.call("PUT", "/payload", { concepts: [{ id: "c3", active: false }] });
+    const go = async () => (await t.call("POST", "/practice/continue", { visit: "v1" })).body.practice;
+    const toTheEnd = async () => {
+      for (let n = 0; n < 120; n += 1) {
+        const view = await t.shown();
+        if (view.state === "learned") return view;
+        if (view.state === "waiting") await go();
+        else await t.answer();
+      }
+      throw new Error("It never ended.");
+    };
+    const end = await toTheEnd();
+    const answers = await t.deps.repos.practice.answers(t.output.id);
+    expect(end.summary).toMatchObject({ answered: answers.length, skips: 2, startedAt: answers[0]!.answeredAt });
+    expect(Date.parse(end.summary.checkAt)).toBeGreaterThan(t.clock.now());
+    expect((await t.look()).state).toBe("learned");
+
+    await go();
+    await t.settle();
+    const asked: string[] = [];
+    for (let n = 0; n < 6; n += 1) {
+      const open = await t.answer(false);
+      expect(open.level).toBe(5);
+      asked.push(open.target);
+    }
+    expect(asked.slice(0, 4).sort()).toEqual(["c1", "c1", "c2", "c2"]);
+    expect(asked[0]).not.toBe(asked[1]);
+    const after = await t.look();
+    expect(after.state).not.toBe("learned");
+    expect(after.standings.every((entry: { standing: string }) => entry.standing === "learned")).toBe(true);
+
+    await t.call("PUT", "/payload", { concepts: [{ id: "c3", active: true }] });
+    expect((await toTheEnd()).state).toBe("learned");
+  });
+
+  it("holds to the visit's cap after the end too", async () => {
+    const t = await setup();
+    await t.call("PUT", "/payload", { concepts: [{ id: "c2", active: false }, { id: "c3", active: false }] });
+    for (let n = 0; n < 60; n += 1) {
+      const view = await t.shown();
+      if (view.state === "learned") break;
+      if (view.state === "waiting") await t.call("POST", "/practice/continue", { visit: "v1" });
+      else if (view.state === "full") await t.shown({ more: true });
+      else await t.answer();
+    }
+    await t.call("POST", "/practice/continue", { visit: "v2" });
+    await t.settle();
+    const before = t.connector.bodies.length;
+    expect((await practiseOn(t, "v2")).state).toBe("full");
+    expect(t.connector.bodies.length - before).toBeLessThanOrEqual(VISIT_BATCHES.default);
+  });
+
   it("does nothing when going on with nothing waiting", async () => {
     const t = await setup();
     await t.shown();

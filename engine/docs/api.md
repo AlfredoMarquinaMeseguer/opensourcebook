@@ -1092,13 +1092,17 @@ Asking and answering in a made practice. What the words mean is in
 | `GET /v1/outputs/:id/practice` | | `200 { practice }`; changes nothing | `404`; `409 not_a_practice` |
 | `POST /v1/outputs/:id/practice/next` | `{ visit, make?: boolean, more?: boolean }` | `200 { practice }` with the next question. The first call begins the practice, and may start a job that writes questions | as above; `400 invalid_request` without `visit` |
 | `POST /v1/outputs/:id/practice/answer` | `{ question, response }` or `{ question, skip: true }` | `200 { answer: { question, outcome, earned } }` | as above; `404` unknown question; `400 invalid_request` when the response holds no answer |
-| `POST /v1/outputs/:id/practice/continue` | `{ visit }` | `200 { practice }`: goes on without waiting for the next day; with nothing waiting it is `next` | as `next` |
+| `POST /v1/outputs/:id/practice/continue` | `{ visit }` | `200 { practice }`: goes on without waiting for the next day, or after every concept is learned; otherwise it is `next` | as `next` |
 | `PUT /v1/outputs/:id/practice/settings` | the settings to change, such as `{ batchesPerVisit: 5 }` | `200 { output }`, with `settings` as kept; what is not named stays | `404`; `409 not_a_practice`; `400 invalid_settings` for a value out of range or a setting a made practice does not change |
 
-- `practice`: `{ state, levels: [{ id, name }], standings: [{ concept, track,
-  level, standing, passedAt? }], question?, making?, problem?, dueAt? }`.
+- `practice`: `{ state, levels: [{ id, name, colorSlot }], standings: [{
+  concept, track, level, standing, passedAt?, dueAt? }], summary, question?,
+  making?, problem?, dueAt? }`.
   `standing` is `climbing`, `reached` (waiting for its next day), `due` or
-  `learned`.
+  `learned`. `colorSlot` is the theme's, as a format's is.
+- `summary` is `{ answered, skips, startedAt?, checkAt? }`: questions answered,
+  times the person went on without waiting, when they began, and, once every
+  concept is learned, a good day to check them again.
 - `visit` is the client's own id for this visit, up to 100 characters. What is
   written without asking is counted in it.
 - `state`: `new` (not begun), `ready` (ask `next`), `ask` (`question` is

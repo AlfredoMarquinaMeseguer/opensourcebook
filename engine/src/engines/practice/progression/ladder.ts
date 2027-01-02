@@ -29,6 +29,7 @@ export interface LadderParams {
   choiceWeight: number;
   learnedSittings: number;
   learnedGapsDays: number[];
+  learnedStays: boolean;
 }
 
 const PARAMS: RuleParams<LadderParams> = {
@@ -46,6 +47,7 @@ const PARAMS: RuleParams<LadderParams> = {
   choiceWeight: { default: 1, about: "What an answer to a choice counts for, since a choice can be guessed." },
   learnedSittings: { default: 3, about: "Sittings a concept is right in, at the top, before it is learned. Spreading recall over sittings is well supported by studies." },
   learnedGapsDays: { default: [1, 3], about: "Days from one sitting to the next: the first two gaps of the flashcards." },
+  learnedStays: { default: true, about: "Whether a learned concept stays learned whatever is answered after." },
 };
 
 const DAY = 24 * 60 * 60_000;
@@ -93,6 +95,7 @@ export const ladder: ProgressionRule<LadderParams> = {
 };
 
 function answered(at: Climb, event: AnswerEvent, unit: Unit, params: LadderParams, start: number, top: number): void {
+  if (params.learnedStays && at.sittings >= params.learnedSittings) return;
   const isTarget = event.target === unit.concept;
   const weight = (isTarget ? params.targetWeight : params.secondaryWeight) * (event.paired ? params.pairedWeight : 1) * (event.questionKind === "choice" ? params.choiceWeight : 1);
   const credit = event.outcome === "right" ? 1 : event.outcome === "partial" ? params.partialCredit : 0;
@@ -140,7 +143,7 @@ function move(at: Climb, level: number): void {
 
 function stateOf(unit: Unit, at: Climb, params: LadderParams, now: number, start: number, top: number): UnitState {
   const standing = at.sittings === 0 ? "climbing" : at.sittings >= params.learnedSittings ? "learned" : now >= at.waitUntil! ? "due" : "reached";
-  const looksBelow = at.level > start && (at.asked + 1) % params.reviewBelowEvery === 0;
+  const looksBelow = standing !== "learned" && at.level > start && (at.asked + 1) % params.reviewBelowEvery === 0;
   const test = !looksBelow && params.testQuestion && at.level < top && at.right >= params.climbRight;
   return {
     ...unit,
@@ -151,6 +154,7 @@ function stateOf(unit: Unit, at: Climb, params: LadderParams, now: number, start
     failing: at.missed.times >= FAILING_AFTER,
     ...(standing === "reached" || standing === "due" ? { dueAt: at.waitUntil! } : {}),
     ...(at.passedAt !== undefined ? { passedAt: at.passedAt } : {}),
+    ...(standing === "learned" ? { checkAt: at.waitUntil! } : {}),
   };
 }
 

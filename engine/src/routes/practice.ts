@@ -4,7 +4,7 @@
  *   GET  /v1/outputs/:id/practice            → 200 { practice }          how it stands, changing nothing
  *   POST /v1/outputs/:id/practice/next       { visit, make?, more? } → 200 { practice }   the next question; begins the practice the first time
  *   POST /v1/outputs/:id/practice/answer     { question, response } or { question, skip: true } → 200 { answer }
- *   POST /v1/outputs/:id/practice/continue   { visit } → 200 { practice }          goes on without waiting for the next day
+ *   POST /v1/outputs/:id/practice/continue   { visit } → 200 { practice }          goes on without waiting for the next day, or after the end
  *   PUT  /v1/outputs/:id/practice/settings   the settings to change → 200 { output }
  */
 import { answerQuestion, continueNow, lookAt, nextQuestion, type PracticeOutput, type PractisingDeps } from "../engines/practice/practising";

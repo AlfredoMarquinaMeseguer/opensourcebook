@@ -21,9 +21,10 @@ const INNER = 0.55;
  * each idea further out placed within the slice of the one it hangs from,
  * so related ideas sit side by side. A slice is as wide as the ideas that
  * hang from it need. Links are read both ways for the layout. An idea the
- * links do not reach (the engine sends none) goes on the first ring.
+ * links do not reach (the engine sends none) goes on the first ring. `box`
+ * is the size it is laid out for, in pixels, when it is not the chat's.
  */
-export function layoutMindMap(nodes: readonly (Pick<MindMapNode, "id"> & { text?: string })[], links: readonly Pick<MindMapLink, "from" | "to">[]): PlacedNode[] {
+export function layoutMindMap(nodes: readonly (Pick<MindMapNode, "id"> & { text?: string })[], links: readonly Pick<MindMapLink, "from" | "to">[], box: MapBox = BOX): PlacedNode[] {
   const centre = nodes[0];
   if (!centre) return [];
   const known = new Set(nodes.map((node) => node.id));
@@ -82,12 +83,15 @@ export function layoutMindMap(nodes: readonly (Pick<MindMapNode, "id"> & { text?
   const spots = nodes.map((node) => placed.find((spot) => spot.id === node.id)!);
   return spread(
     spots,
-    nodes.map((node, index) => nameBox(node.text ?? "", index === 0)),
+    nodes.map((node, index) => nameBox(node.text ?? "", index === 0, box)),
+    box,
   );
 }
 
 /** The box the map is drawn at its narrowest, in pixels, which the sizes of names are read against. */
 const BOX = { width: 540, height: 360 };
+/** A box names are laid out in, in pixels, and the room kept between two of them when it is not the chat's. */
+export type MapBox = { width: number; height: number; gap?: number };
 /** The narrowest the map is laid out at, in pixels; a smaller box draws it at this width, scaled down. */
 export const MAP_LAID_OUT = BOX.width;
 /** The map's width over its height. */
@@ -108,14 +112,14 @@ export function fitMap(size: { w: number; h: number }, zoom = 1, height = false)
 const GAP = 6;
 
 /** About how much room a name takes on the map, in percent of the box: a pill of one line, or two when it is long. */
-export function nameBox(text: string, centre = false): { w: number; h: number } {
+export function nameBox(text: string, centre = false, box: MapBox = BOX): { w: number; h: number } {
   const perChar = centre ? 8.2 : 7.2;
   const most = centre ? 160 : 140;
   const words = text.length * perChar;
   const lines = Math.min(3, Math.max(1, Math.ceil(words / (most - 20))));
   const width = Math.min(words + 22, most);
   const height = lines * 18 + (centre ? 14 : 10);
-  return { w: (width / BOX.width) * 100, h: (height / BOX.height) * 100 };
+  return { w: (width / box.width) * 100, h: (height / box.height) * 100 };
 }
 
 /**
@@ -124,10 +128,10 @@ export function nameBox(text: string, centre = false): { w: number; h: number } 
  * do or it stops helping. The centre stays where it is, and every name
  * stays inside the box.
  */
-function spread(spots: PlacedNode[], boxes: { w: number; h: number }[]): PlacedNode[] {
+function spread(spots: PlacedNode[], boxes: { w: number; h: number }[], box: MapBox): PlacedNode[] {
   const out = spots.map((spot) => ({ ...spot }));
-  const gapX = (GAP / BOX.width) * 100;
-  const gapY = (GAP / BOX.height) * 100;
+  const gapX = ((box.gap ?? GAP) / box.width) * 100;
+  const gapY = ((box.gap ?? GAP) / box.height) * 100;
   for (let pass = 0; pass < 120; pass++) {
     let moved = false;
     for (let i = 0; i < out.length; i++) {
@@ -141,7 +145,7 @@ function spread(spots: PlacedNode[], boxes: { w: number; h: number }[]): PlacedN
         if (overX <= 0 || overY <= 0) continue;
         moved = true;
         // Pixels decide the shorter way out, since a percent across is longer than a percent down.
-        const across = (overX * BOX.width) / 100 < (overY * BOX.height) / 100;
+        const across = (overX * box.width) / 100 < (overY * box.height) / 100;
         const sign = (across ? dx : dy) === 0 ? (j % 2 ? 1 : -1) : Math.sign(across ? dx : dy);
         const step = (across ? overX : overY) / (i === 0 ? 1 : 2);
         if (across) {

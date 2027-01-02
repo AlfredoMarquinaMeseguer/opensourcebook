@@ -69,6 +69,24 @@ describe("the ladder", () => {
     expect(replay([answer(1), answer(1), answer(2, "right", { paired: true })])).toMatchObject({ level: 1, test: true });
   });
 
+  it("leaves a learned concept learned whatever is answered after, and asks it at the top", () => {
+    clock = 0;
+    const log: PracticeEvent[] = [...climbTo(5), answer(5)];
+    for (let sitting = 0; sitting < 2; sitting += 1) log.push({ kind: "continue", at: (clock += 1000) }, answer(5));
+    const learned = replay(log);
+    expect(learned).toMatchObject({ standing: "learned", level: 5, asks: 5 });
+    expect(learned.checkAt).toBe(learned.passedAt! + 3 * DAY);
+    const missed = [...log, ...times(9, () => answer(4, "wrong")), ...times(9, () => answer(5, "wrong"))];
+    expect(replay(missed)).toEqual(learned);
+    expect(replay(missed, clock, { ...params, learnedStays: false })).toMatchObject({ level: 4, standing: "climbing" });
+  });
+
+  it("gives each level a colour of its own, never the one for a shape nobody knows", () => {
+    const slots = ladder.levels.map((level) => level.colorSlot);
+    expect(new Set(slots).size).toBe(slots.length);
+    expect(slots).not.toContain(8);
+  });
+
   it("leaves out skipped questions, other concepts and the other track", () => {
     const events = [answer(1), answer(1, "skipped"), answer(1, "wrong", { target: "b", concepts: ["b"] }), answer(1, "wrong", { track: "exercises" }), answer(1)];
     expect(replay(events)).toMatchObject({ level: 1, test: true });

@@ -35,6 +35,8 @@ export interface Course {
   rule: ProgressionRule;
   ruleParams: Record<string, unknown>;
   pickParams: PickParams;
+  /** Every concept is learned and the person kept going: those are asked too. */
+  keptGoing?: boolean;
 }
 
 export type WrittenFor = Target & ConceptSet;
@@ -59,7 +61,8 @@ export function standings(course: Course, events: readonly PracticeEvent[], now:
 /**
  * What the rule wants, with the concepts asked about a moment ago at the end,
  * the one that has waited longest first: put off, never ruled out, so there
- * is always something to ask while anything is wanted.
+ * is always something to ask while anything is wanted. Once the person kept
+ * going after the end, the learned ones, the one asked longest ago first.
  */
 export function wanted(course: Course, states: readonly UnitState[], answers: readonly AnswerEvent[]): Target[] {
   const { coolShare, coolFailFactor } = course.pickParams;
@@ -69,6 +72,11 @@ export function wanted(course: Course, states: readonly UnitState[], answers: re
   const failing = new Set(states.filter((state) => state.failing).map((state) => `${state.track} ${state.concept}`));
   const cooling = (target: Target) => (since.get(target.concept) ?? Infinity) < rest * (failing.has(`${target.track} ${target.concept}`) ? coolFailFactor : 1);
   const targets = course.rule.wants(states);
+  if (targets.length === 0 && course.keptGoing) {
+    const lastAsked = new Map(answers.map((answer, index) => [answer.target, index]));
+    const last = (state: UnitState) => lastAsked.get(state.concept) ?? -1;
+    return states.filter((state) => state.standing === "learned").sort((a, b) => last(a) - last(b)).map(({ concept, track, asks }) => ({ concept, track, level: asks }));
+  }
   return [...targets.filter((target) => !cooling(target)), ...targets.filter(cooling).sort((a, b) => since.get(b.concept)! - since.get(a.concept)!)];
 }
 

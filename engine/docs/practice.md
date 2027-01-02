@@ -167,7 +167,8 @@ Every fifth question on a concept looks one level below, and only three
 misses there, of the last five, take it down. An answer counts half for the
 concepts a question used beside its target. At the top a concept has to be
 right in three sittings, the second a day after the first and the third
-three days after that; then it is `learned`. A day is 24 hours. Going on
+three days after that; then it is `learned`, and stays learned whatever is
+answered later. A day is 24 hours. Going on
 without waiting opens one sitting early and is kept in the log.
 
 ### What is asked next
@@ -179,6 +180,15 @@ chosen by code, not by the writer (`sets.ts`): links that suit the level,
 links not asked about yet, and partners near the same level score higher.
 Without a linked concept that fits, the question is on one. The question
 picked is kept until it is answered, so every client shows the same one.
+
+### The end
+
+Once every concept that is on is learned the practice is `learned`, and asks
+nothing until the person keeps going (`continue`). Then learned concepts are
+asked at the top level, the one asked longest ago first, and no answer moves
+them. That holds until another concept becomes learned, such as one turned on
+since: then the end is reached again. When days were skipped, `summary.checkAt`
+names a day to come back and check.
 
 ### How questions are written
 
@@ -210,7 +220,7 @@ concepts is turned off or described differently, or one of its links is
 rejected, and it fits again when that is taken back.
 
 The routes are in `api.md`, "Practising"; the tables are in
-`migrations/0025_practice.sql`.
+`migrations/0025_practice.sql`, and what was added to them in those after it.
 
 ## Settings
 
@@ -230,8 +240,16 @@ question with its feedback at once, and the concepts it was on only after the
 answer, since a name can give it away. While there is nothing to show it says
 that questions are being written. When the visit is full it says so once, with
 a button to keep going. When all that is left is waiting for
-another day it says when, and offers to go on now. Beside that, it shows the concepts under their topics, each opening to its cites, its
-method and its links, and all the links in one list, each with its reason and
+another day it names the concepts got right at the top that day and those that
+come back next, says when, and offers to go on now. At the end it says how many
+concepts and questions there were, and offers to keep going.
+
+Above it all, a bar shows the share of the concepts at each level. Each level
+has a `colorSlot` of the theme, and its number and name always stand with the
+colour. Beside practising, it shows the concepts with where each stands, as a
+list under their topics or as one map where each topic is an area
+(`web/src/player/practiceMap.ts`). Either way a concept opens to its cites, its
+method and its links. All the links are also in one list, each with its reason and
 quotes beside it so the person can judge it. An open concept can be changed in
 place; one whose words are the person's says so and can be put back. Each
 change is kept at once. Its settings are in a tab of their own, in

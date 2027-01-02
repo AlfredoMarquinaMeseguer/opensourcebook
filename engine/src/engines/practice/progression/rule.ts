@@ -20,6 +20,8 @@ export interface Unit {
 export interface PracticeLevel {
   id: number;
   name: string;
+  /** The theme's colour slot it is drawn in, as a format names its own. Its number and name always go with it. */
+  colorSlot: number;
   /** What a question at this level has in it. */
   contains: string;
   /** What shows it is not at this level. */
@@ -71,6 +73,8 @@ export interface UnitState extends Unit {
   dueAt?: number;
   /** When its last sitting was passed. */
   passedAt?: number;
+  /** Once learned: a good day to check it again. Nothing waits for it. */
+  checkAt?: number;
 }
 
 /** What the person should meet next: a concept on a track, at a level. */

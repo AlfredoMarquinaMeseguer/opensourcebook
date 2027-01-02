@@ -4,6 +4,11 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 The lines are kept under the day they landed and are never reordered, because an update compares them. Each version's notes, grouped and in short, are in [`docs/RELEASES.md`](docs/RELEASES.md): **0.3.0** (2026-12-01) is everything from 2026-12-01 down to the 0.2.0 lines of 2026-11-28.
 
+## 2027-01-02
+
+- A practice shows how far you have come: a bar with the share of concepts at each level, and each concept's level beside it. In the **Concepts** tab, **Map** draws them all with their links, each topic in its own area.
+- When a practice is done for the day it names what you got right and what comes back next. Once every concept is learned it sums up, and **Keep going** asks the hardest questions for as long as you like. What you have learned stays learned.
+
 ## 2027-01-01
 
 - In a practice the next questions are written while you answer, so you rarely wait for them. After three rounds of writing in one visit it stops and says so, to spare your plan, and **Keep going** carries on. You can set another number of rounds, or no limit, when you make a practice or later in its new **Settings** tab.

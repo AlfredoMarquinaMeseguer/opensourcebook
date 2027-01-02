@@ -683,8 +683,11 @@ export interface Citation {
 /** How a practice stands, and what is asked (engine/docs/practice.md, "Practising"). */
 export interface Practising {
   state: "new" | "ready" | "ask" | "making" | "stuck" | "full" | "waiting" | "learned" | "empty";
-  levels: Array<{ id: number; name: string }>;
-  standings: Array<{ concept: string; track: string; level: number; standing: "climbing" | "reached" | "due" | "learned"; passedAt?: string }>;
+  /** `colorSlot` is the theme's, as a format's is. */
+  levels: Array<{ id: number; name: string; colorSlot?: number }>;
+  standings: Array<{ concept: string; track: string; level: number; standing: "climbing" | "reached" | "due" | "learned"; passedAt?: string; dueAt?: string }>;
+  /** What was done so far. `checkAt`: once every concept is learned, a good day to check them again. */
+  summary: { answered: number; skips: number; startedAt?: string; checkAt?: string };
   /** The open question, in a quiz question's shape, with what it was written for. */
   question?: { id: string; question: JsonObject; track: string; level: number; target: string; concepts: string[]; links: string[] };
   making?: { written: number; of: number; step?: string };

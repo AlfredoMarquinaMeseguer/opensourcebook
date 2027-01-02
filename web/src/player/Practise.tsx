@@ -6,6 +6,7 @@ import { dayWords, localDay } from "../plan/days";
 import { t } from "../strings";
 import { numberCites } from "./blockData";
 import { CiteMarks } from "./CiteMarks";
+import { levelWords } from "./levels";
 import { useKindLabel } from "./look";
 import type { PlayerProps } from "./players";
 import type { Practice } from "./practiceData";
@@ -18,17 +19,20 @@ import "./quiz.css";
 
 /** How soon to look again while questions are being written. */
 const LOOK_AGAIN_MS = 2_000;
+/** The most concepts an end screen names before it counts the rest. */
+const NAMED_MOST = 8;
 
-type Props = { outputId: string; practice: Practice; names: Map<string, string> } & Pick<PlayerProps, "active" | "here" | "aboutHere" | "onOpenCite" | "complete">;
+type Props = { outputId: string; practice: Practice; names: Map<string, string>; onNow?: (now: Practising) => void } & Pick<PlayerProps, "active" | "here" | "aboutHere" | "onOpenCite" | "complete">;
 
 /**
  * Practising (engine/docs/practice.md): one question at a time, picked by
  * the engine, with its feedback at once. It starts when the person says so,
  * shows that questions are being written while there is none, says once a
- * visit when its questions are used up and goes on if told to, and ends the
- * day with when the next ones come back, or going on without waiting.
+ * visit when its questions are used up and goes on if told to, ends the day
+ * with what was got right and when the next ones come back, or going on
+ * without waiting, and at the end sums up and keeps going if told to.
  */
-export function Practise({ outputId, practice, names, active = true, here, aboutHere, onOpenCite, complete }: Props) {
+export function Practise({ outputId, practice, names, active = true, here, aboutHere, onOpenCite, complete, onNow }: Props) {
   const client = useContext(Ctx)?.client;
   const [now, setNow] = useState<Practising>();
   const [problem, setProblem] = useState<string>();
@@ -76,6 +80,10 @@ export function Practise({ outputId, practice, names, active = true, here, about
     const timer = window.setTimeout(() => void load(() => client.practiceNext(outputId)), LOOK_AGAIN_MS);
     return () => window.clearTimeout(timer);
   }, [load, client, outputId, now]);
+
+  useEffect(() => {
+    if (now) onNow?.(now);
+  }, [now, onNow]);
 
   const learned = now?.state === "learned";
   useEffect(() => {
@@ -140,6 +148,7 @@ export function Practise({ outputId, practice, names, active = true, here, about
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const nameOf = new Map(practice.concepts.map((concept) => [concept.id, concept.name]));
   if (!client) return <p className="prc-quiet">{t("practise.notHere")}</p>;
   const said = problem && (
     <p className="prc-problem" role="alert">
@@ -155,11 +164,10 @@ export function Practise({ outputId, practice, names, active = true, here, about
     );
 
   if (open && q) {
-    const nameOf = new Map(practice.concepts.map((concept) => [concept.id, concept.name]));
     return (
       <section className="qz prc-ask" aria-label={t("practise.question")}>
         <div className="pline">
-          <span>{levelWords(now, open.level)}</span>
+          <span>{levelWords(now.levels, open.level)}</span>
           <span className="grow" />
           {kind && <span>{kind}</span>}
         </div>
@@ -196,8 +204,17 @@ export function Practise({ outputId, practice, names, active = true, here, about
   }
 
   const concepts = now.standings.length;
-  const passedToday = now.standings.filter((entry) => entry.passedAt && new Date(entry.passedAt).toDateString() === new Date().toDateString()).length;
+  const today = localDay(new Date());
+  const passedToday = now.standings.filter((entry) => entry.passedAt && localDay(new Date(entry.passedAt)) === today);
   const due = now.dueAt ? new Date(now.dueAt) : undefined;
+  // Those that come back on the first day any does.
+  const nextBack = due ? now.standings.filter((entry) => entry.dueAt && localDay(new Date(entry.dueAt)) === localDay(due)) : [];
+  const sameBack = nextBack.length === passedToday.length && nextBack.every((entry) => passedToday.includes(entry));
+  const named = (entries: Practising["standings"]) => {
+    const all = entries.map((entry) => nameOf.get(entry.concept) ?? entry.concept);
+    return all.length > NAMED_MOST ? t("practise.andMore", { names: all.slice(0, NAMED_MOST).join(", "), n: all.length - NAMED_MOST }) : all.join(", ");
+  };
+  const { summary } = now;
   const go = (label: string, get: () => Promise<Practising>) => (
     <PrimaryButton disabled={busy} onClick={() => void ask(get)}>
       {label}
@@ -215,7 +232,6 @@ export function Practise({ outputId, practice, names, active = true, here, about
       {now.state === "ready" && (
         <>
           <h3 className="prc-says">{t("practise.ready")}</h3>
-          <Levels now={now} />
           {go(t("practise.goOn"), () => client.practiceNext(outputId))}
         </>
       )}
@@ -242,11 +258,8 @@ export function Practise({ outputId, practice, names, active = true, here, about
       {now.state === "waiting" && (
         <>
           <h3 className="prc-says">{t("practise.doneToday")}</h3>
-          <p className="prc-quiet">
-            {passedToday > 0 && `${passedToday === 1 ? t("practise.passedOne") : t("practise.passedMany", { n: passedToday })} `}
-            {due && t("practise.comesBack", { when: `${dayWords(localDay(due), localDay(new Date()))}, ${due.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` })}
-          </p>
-          <Levels now={now} />
+          {passedToday.length > 0 && <p>{t("practise.passedToday", { names: named(passedToday) })}</p>}
+          {due && <p>{t(sameBack ? "practise.allComeBack" : "practise.comesBack", { names: named(nextBack), when: `${dayWords(localDay(due), today)}, ${due.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` })}</p>}
           <p className="prc-quiet">{t("practise.spread")}</p>
           <OutlineButton disabled={busy} onClick={() => void ask(() => client.practiceContinue(outputId))}>
             {t("practise.continueNow")}
@@ -256,39 +269,18 @@ export function Practise({ outputId, practice, names, active = true, here, about
       {now.state === "learned" && (
         <>
           <h3 className="prc-says">{t("practise.learned")}</h3>
-          <p className="prc-quiet">{t("practise.learnedHow")}</p>
+          <p>
+            {concepts === 1 ? t("practise.conceptOne") : t("practise.conceptMany", { n: concepts })}
+            {" · "}
+            {summary.startedAt ? t("practise.answeredSince", { n: summary.answered, when: new Date(summary.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) }) : t("practise.answered", { n: summary.answered })}
+          </p>
+          {summary.skips > 0 && summary.checkAt && <p>{localDay(new Date(summary.checkAt)) > today ? t("practise.checkOn", { when: dayWords(localDay(new Date(summary.checkAt)), today) }) : t("practise.checkNow")}</p>}
+          <p className="prc-quiet">{t("practise.afterEnd")}</p>
+          {go(t("practise.keepGoing"), () => client.practiceContinue(outputId))}
         </>
       )}
       {now.state === "empty" && <p className="prc-quiet">{t("practise.allOff")}</p>}
       {said}
     </section>
   );
-}
-
-/** How many concepts stand at each level, in words. */
-function Levels({ now }: { now: Practising }) {
-  return (
-    <ul className="prc-levels" aria-label={t("practise.levels")}>
-      {now.levels.map((level) => (
-        <li key={level.id}>
-          <span>{levelWords(now, level.id)}</span>
-          <b>{now.standings.filter((entry) => entry.level === level.id).length}</b>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const LEVEL_NAMES: Record<string, () => string> = {
-  Remember: () => t("practise.remember"),
-  Understand: () => t("practise.understand"),
-  Apply: () => t("practise.apply"),
-  Analyze: () => t("practise.analyze"),
-  Evaluate: () => t("practise.evaluate"),
-};
-
-/** "Level 2: Understand", in this language for the names it knows. */
-function levelWords(now: Practising, id: number): string {
-  const name = now.levels.find((level) => level.id === id)?.name ?? "";
-  return t("practise.level", { n: id, name: LEVEL_NAMES[name]?.() ?? name });
 }

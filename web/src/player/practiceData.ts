@@ -22,6 +22,8 @@ export interface ConceptLink {
   from: Concept;
   to: Concept;
   label: string;
+  /** It reads from the first to the second, and not the other way. */
+  directed: boolean;
   reason: string;
   cites: Cite[];
   /** False when the person rejected it. */
@@ -51,12 +53,13 @@ export function asPractice(payload: JsonObject | undefined): Practice {
     .map((c): Concept => ({ id: str(c.id), name: str(c.name), detail: str(c.detail), group: str(c.group), method: citesOf(c.method), cites: citesOf(c.cites), active: c.active !== false, made: isObj(c.made) ? { name: str(c.made.name), detail: str(c.made.detail), group: str(c.made.group) } : undefined }));
   const byId = new Map(concepts.map((c) => [c.id, c]));
   const labels = new Map(arr(p.linkTypes).filter(isObj).map((type) => [str(type.id), str(type.label)]));
+  const directed = new Set(arr(p.linkTypes).filter(isObj).filter((type) => type.directed === true).map((type) => str(type.id)));
   const links = arr(p.links)
     .filter(isObj)
     .flatMap((l): ConceptLink[] => {
       const from = byId.get(str(l.from));
       const to = byId.get(str(l.to));
-      return from && to && str(l.id) ? [{ id: str(l.id), from, to, label: labels.get(str(l.type)) || str(l.type), reason: str(l.reason), cites: citesOf(l.cites), active: l.active !== false }] : [];
+      return from && to && str(l.id) ? [{ id: str(l.id), from, to, label: labels.get(str(l.type)) || str(l.type), directed: directed.has(str(l.type)), reason: str(l.reason), cites: citesOf(l.cites), active: l.active !== false }] : [];
     });
   const groups = [...new Set(concepts.map((c) => c.group))].map((name) => ({ name, concepts: concepts.filter((c) => c.group === name) }));
   return { title: str(p.title), about: str(p.about), concepts, groups, links };

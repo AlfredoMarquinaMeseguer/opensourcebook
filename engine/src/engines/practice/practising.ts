@@ -38,15 +38,18 @@ export type PracticeOutput = Output<PracticePayload>;
  * open. `making`: questions are being written and none fits yet. `stuck`:
  * none could be written, `problem` says why. `full`: what is written in one
  * visit was all answered, and more waits for the person's word. `waiting`: every concept left is
- * waiting for its next day, `dueAt`. `learned`: every concept is. `empty`:
+ * waiting for its next day, `dueAt`. `learned`: every concept is, and the
+ * person has not kept going since. `empty`:
  * every concept is turned off.
  */
 export type PractisingState = "new" | "ready" | "ask" | "making" | "stuck" | "full" | "waiting" | "learned" | "empty";
 
 export interface PractisingView {
   state: PractisingState;
-  levels: Array<{ id: number; name: string }>;
-  standings: Array<{ concept: string; track: string; level: number; standing: Standing; passedAt?: string }>;
+  levels: Array<{ id: number; name: string; colorSlot: number }>;
+  standings: Array<{ concept: string; track: string; level: number; standing: Standing; passedAt?: string; dueAt?: string }>;
+  /** What was done so far: questions answered, since when, and the times the person went on without waiting. `checkAt`: once every concept is learned, a good day to check them again. */
+  summary: { answered: number; skips: number; startedAt?: string; checkAt?: string };
   question?: { id: string; question: PracticeQuestion["question"]; track: string; level: number; target: string; concepts: string[]; links: string[] };
   making?: { written: number; of: number; step?: string };
   problem?: string;
@@ -117,9 +120,11 @@ export async function answerQuestion(deps: PractisingDeps, output: PracticeOutpu
   return kept;
 }
 
-/** Goes on without waiting for the next day: every concept that is waiting is due now, for one sitting. With nothing waiting it does nothing. */
+/** Goes on past what stops it: a wait for the next day is over for one sitting, and after the end the learned concepts are asked again. With neither it only asks the next. */
 export async function continueNow(deps: PractisingDeps, output: PracticeOutput, visit: string): Promise<PractisingView> {
-  if (overIn(await read(deps, output)) === "waiting") await deps.repos.practice.addSkip(output.id);
+  const over = overIn(await read(deps, output));
+  if (over === "waiting") await deps.repos.practice.addSkip(output.id);
+  if (over === "learned") await deps.repos.practice.keepGoing(output.id);
   return nextQuestion(deps, output, { visit });
 }
 
@@ -164,13 +169,17 @@ async function read(deps: PractisingDeps, output: PracticeOutput): Promise<Now> 
   // A question on a concept turned off or said differently since, or on a rejected link, is left out; it fits again if that is taken back.
   const ready = written.filter((question) => !answered.has(question.id) && question.concepts.every((id) => on.has(id) && on.get(id)!.detail === question.details[id]) && question.links.every((id) => links.has(id)));
   const job = batch?.jobId ? await deps.jobs.get(batch.jobId) : undefined;
-  return { course, ...(record ? { record } : {}), ready, written, answers, events, states: standings(course, events, at), ...(batch ? { batch } : {}), ...(job ? { job } : {}), at };
+  const states = standings(course, events, at);
+  // Until a concept is learned after it: then there is a new end to reach.
+  const keptAt = record?.keptGoingAt ? Date.parse(record.keptGoingAt) : undefined;
+  course.keptGoing = keptAt !== undefined && states.every((state) => state.standing === "learned" && (state.passedAt ?? 0) <= keptAt);
+  return { course, ...(record ? { record } : {}), ready, written, answers, events, states, ...(batch ? { batch } : {}), ...(job ? { job } : {}), at };
 }
 
 /** Why there is nothing to ask, when there is not. */
 function overIn(now: Now): "empty" | "learned" | "waiting" | undefined {
   if (now.states.length === 0) return "empty";
-  if (now.states.every((state) => state.standing === "learned")) return "learned";
+  if (now.states.every((state) => state.standing === "learned")) return now.course.keptGoing ? undefined : "learned";
   return now.course.rule.wants(now.states).length === 0 ? "waiting" : undefined;
 }
 
@@ -243,12 +252,25 @@ function view(now: Now, state: PractisingState, open?: PracticeQuestion): Practi
   const due = Math.min(...now.states.flatMap((entry) => (entry.standing === "reached" ? [entry.dueAt!] : [])));
   return {
     state,
-    levels: now.course.rule.levels.map(({ id, name }) => ({ id, name })),
-    standings: now.states.map(({ concept, track, level, standing, passedAt }) => ({ concept, track, level, standing, ...(passedAt !== undefined ? { passedAt: new Date(passedAt).toISOString() } : {}) })),
+    levels: now.course.rule.levels.map(({ id, name, colorSlot }) => ({ id, name, colorSlot })),
+    standings: now.states.map(({ concept, track, level, standing, passedAt, dueAt }) => ({ concept, track, level, standing, ...(passedAt !== undefined ? { passedAt: new Date(passedAt).toISOString() } : {}), ...(dueAt !== undefined ? { dueAt: new Date(dueAt).toISOString() } : {}) })),
+    summary: summaryOf(now),
     ...(open ? { question: { id: open.id, question: open.question, track: open.track, level: open.levelIntended, target: open.target, concepts: open.concepts, links: open.links } } : {}),
     ...(state === "making" && now.batch ? { making: { written: now.written.filter((question) => question.batchId === now.batch!.id).length, of: now.batch.targets.length, ...(typeof step === "string" ? { step } : {}) } } : {}),
     ...(state === "stuck" && now.job && now.job.status !== "done" ? { problem: failureWords(now.job, "practice") } : {}),
     ...(state === "waiting" && Number.isFinite(due) ? { dueAt: new Date(due).toISOString() } : {}),
+  };
+}
+
+function summaryOf(now: Now): PractisingView["summary"] {
+  const answered = now.answers.filter((answer) => answer.outcome !== "skipped");
+  const checks = now.states.map((state) => state.checkAt);
+  const checkAt = checks.length > 0 && checks.every((at) => at !== undefined) ? Math.max(...checks) : undefined;
+  return {
+    answered: answered.length,
+    skips: now.events.filter((event) => event.kind === "continue").length,
+    ...(answered[0] ? { startedAt: answered[0].answeredAt } : {}),
+    ...(checkAt !== undefined ? { checkAt: new Date(checkAt).toISOString() } : {}),
   };
 }
 

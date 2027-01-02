@@ -1,5 +1,5 @@
 /**
- * What was asked and answered in practices (migrations/0025 to 0027): the questions
+ * What was asked and answered in practices (migrations/0025 to 0028): the questions
  * written, in batches, the answers, and each time the person went on without
  * waiting. The answers and those skips are the log a practice's progress is
  * replayed from. Every row belongs to the practice's output and goes with it.
@@ -16,6 +16,8 @@ export interface PracticeRecord {
   params: { rule?: Record<string, unknown>; pick?: Record<string, unknown> };
   /** The question picked and not answered yet. */
   currentId?: string;
+  /** When the person kept going after learning every concept. */
+  keptGoingAt?: string;
 }
 
 export interface BatchTarget {
@@ -101,8 +103,8 @@ export class PracticeRepository {
   }
 
   async get(outputId: string): Promise<PracticeRecord | undefined> {
-    const row = await first<{ rule: string; params_json: string; current_id: string | null }>(this.ctx.db, "SELECT rule, params_json, current_id FROM practices WHERE output_id = ?", outputId);
-    return row ? compact({ outputId, rule: row.rule, params: fromJson<PracticeRecord["params"]>(row.params_json, {}), currentId: opt(row.current_id) }) : undefined;
+    const row = await first<{ rule: string; params_json: string; current_id: string | null; kept_going_at: string | null }>(this.ctx.db, "SELECT rule, params_json, current_id, kept_going_at FROM practices WHERE output_id = ?", outputId);
+    return row ? compact({ outputId, rule: row.rule, params: fromJson<PracticeRecord["params"]>(row.params_json, {}), currentId: opt(row.current_id), keptGoingAt: opt(row.kept_going_at) }) : undefined;
   }
 
   /** Begins the practice; one that has begun keeps its rule and its numbers. */
@@ -114,6 +116,10 @@ export class PracticeRepository {
 
   async setCurrent(outputId: string, questionId: string | null): Promise<void> {
     await run(this.ctx.db, "UPDATE practices SET current_id = ?, updated_at = ? WHERE output_id = ?", questionId, this.ctx.now(), outputId);
+  }
+
+  async keepGoing(outputId: string): Promise<void> {
+    await run(this.ctx.db, "UPDATE practices SET kept_going_at = ?, updated_at = ? WHERE output_id = ?", this.ctx.now(), this.ctx.now(), outputId);
   }
 
   /** The next batch, when nobody made it first. `visit` is the one it counts in; `continued`: the person kept going once that was full. */

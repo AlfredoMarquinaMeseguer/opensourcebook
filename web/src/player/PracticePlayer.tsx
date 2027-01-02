@@ -7,6 +7,11 @@ import { t } from "../strings";
 import { numberCites, type Cite } from "./blockData";
 import { CiteNotes } from "./CiteMarks";
 import { useStageTint } from "./look";
+import type { Practising } from "../api/types";
+import { Segmented } from "../design/ui";
+import { ConceptMap } from "./ConceptMap";
+import { LevelBar } from "./LevelBar";
+import { levelName, levelTint, standingWords, type Stand } from "./levels";
 import type { PlayerProps } from "./players";
 import { PracticeSettings } from "./PracticeSettings";
 import { Practise } from "./Practise";
@@ -39,6 +44,9 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
   const tint = useStageTint(output.type);
   const [view, setView] = useState<View>(app?.client ? "practise" : "concepts");
   const [open, setOpen] = useState<string>();
+  const [shape, setShape] = useState<"list" | "map">("list");
+  // How it stands as last heard: from practising, and asked again once the concepts change.
+  const [standing, setStanding] = useState<Practising>();
   const [changing, setChanging] = useState<string>();
   // The concept whose Change button takes the focus back once its form is gone.
   const [left, setLeft] = useState<string>();
@@ -69,7 +77,13 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
       setSaving(false);
     }
   };
-  const change = client ? (body: Change) => keep(() => client.editOutput(output.id, body)) : undefined;
+  const change = client
+    ? async (body: Change) => {
+        const kept = await keep(() => client.editOutput(output.id, body));
+        if (kept) void client.practice(output.id).then(setStanding, () => undefined);
+        return kept;
+      }
+    : undefined;
   const format = client ? changeable(findFormat(app.formats, output.type)) : undefined;
 
   const on = practice.concepts.filter((c) => c.active).length;
@@ -109,9 +123,45 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
   const reword = async (id: string, words: Partial<Words> | { putBack: true }) => {
     if (Object.keys(words).length === 0 || (await change?.({ concepts: [{ id, ...words }] }))) stopChanging();
   };
-  const linkRow = (link: ConceptLink) => (
-    <LinkRow key={link.id} link={link} marks={marksOf(link.cites)} names={names} onOpenCite={onOpenCite} saving={saving} onHere={here && (() => here({ link: link.id }))} onSwitch={change && ((active) => void change({ links: [{ id: link.id, active }] }))} />
+  const linkRow = (link: ConceptLink, onGo?: (id: string) => void) => (
+    <LinkRow key={link.id} onGo={onGo} link={link} marks={marksOf(link.cites)} names={names} onOpenCite={onOpenCite} saving={saving} onHere={here && (() => here({ link: link.id }))} onSwitch={change && ((active) => void change({ links: [{ id: link.id, active }] }))} />
   );
+
+  /** What an open concept holds, the same in the list and under the map. `onGo` opens a concept it is linked to. */
+  const inside = (concept: Concept, onGo?: (id: string) => void) => (
+    <>
+      {change &&
+        (changing === concept.id ? (
+          <ConceptForm concept={concept} topics={practice.groups.map((g) => g.name).filter(Boolean)} saving={saving} problem={problem} onSave={(words) => void reword(concept.id, words)} onCancel={stopChanging} />
+        ) : (
+          <p className="prc-change">
+            <OutlineButton autoFocus={left === concept.id} onClick={() => startChanging(concept.id)} aria-label={t("practicePlayer.changeNamed", { name: concept.name })}>
+              {t("practicePlayer.change")}
+            </OutlineButton>
+            {concept.made && <span>{t("practicePlayer.makerWrote", { name: concept.made.name, detail: concept.made.detail })}</span>}
+          </p>
+        ))}
+      <CiteNotes marks={marksOf(concept.cites)} names={names} onOpen={onOpenCite} />
+      {concept.method.length > 0 && (
+        <>
+          <h4>{t("practicePlayer.method")}</h4>
+          <CiteNotes marks={marksOf(concept.method)} names={names} onOpen={onOpenCite} />
+        </>
+      )}
+      <h4>{t("practicePlayer.connects")}</h4>
+      {practice.links.some((l) => l.from === concept || l.to === concept) ? <ul className="prc-links">{practice.links.filter((l) => l.from === concept || l.to === concept).map((link) => linkRow(link, onGo))}</ul> : <p className="prc-quiet">{t("practicePlayer.alone")}</p>}
+    </>
+  );
+  const stands = new Map((standing?.standings ?? []).map((entry) => [entry.concept, entry]));
+  const levels = standing?.levels ?? [];
+  const choose = (id: string | undefined) => {
+    setOpen(id);
+    setChanging(undefined);
+    setLeft(undefined);
+    setProblem(undefined);
+    if (id) here?.({ concept: id });
+  };
+  const chosen = practice.concepts.find((concept) => concept.id === open);
 
   return (
     <div className="pstage prc-stage" style={tint}>
@@ -121,6 +171,7 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
             <h2>{practice.title || output.title}</h2>
             {practice.about && <p className="prc-quiet">{practice.about}</p>}
           </header>
+          {standing && standing.state !== "new" && standing.standings.length > 0 && <LevelBar now={standing} />}
           <div className="prc-tabs" role="tablist" aria-label={t("practicePlayer.show")} onKeyDown={roam}>
             {views.map(({ id, label }) => (
               <button key={id} ref={(el) => void (tabs.current[id] = el)} type="button" role="tab" id={`${base}-${id}`} aria-controls={`${base}-panel`} aria-selected={view === id} tabIndex={view === id ? 0 : -1} onClick={() => show(id)}>
@@ -135,65 +186,58 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
           )}
           <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${view}`}>
             {view === "practise" ? (
-              <Practise outputId={output.id} practice={practice} names={names} active={active} here={here} aboutHere={aboutHere} onOpenCite={onOpenCite} complete={complete} />
+              <Practise outputId={output.id} practice={practice} names={names} active={active} here={here} aboutHere={aboutHere} onOpenCite={onOpenCite} complete={complete} onNow={setStanding} />
             ) : view === "settings" && client && format ? (
               <PracticeSettings format={format} settings={output.settings ?? {}} saving={saving} problem={problem} onSave={(settings) => keep(() => client.practiceSettings(output.id, settings))} />
             ) : view === "concepts" ? (
               practice.groups.length === 0 ? (
                 <p className="prc-quiet">{t("practicePlayer.noConcepts")}</p>
               ) : (
-                practice.groups.map((group) => (
-                  <section key={group.name} className="prc-group" aria-label={group.name || t("practicePlayer.group")}>
-                    {group.name && <h3>{group.name}</h3>}
-                    <ul>
-                      {group.concepts.map((concept) => (
-                        <ConceptRow
-                          key={concept.id}
-                          concept={concept}
-                          open={open === concept.id}
-                          onOpen={() => {
-                            const opens = open !== concept.id;
-                            setOpen(opens ? concept.id : undefined);
-                            setChanging(undefined);
-                            setLeft(undefined);
-                            setProblem(undefined);
-                            if (opens) here?.({ concept: concept.id });
-                          }}
-                          saving={saving}
-                          onSwitch={change && ((active) => void change({ concepts: [{ id: concept.id, active }] }))}
-                        >
-                          {change &&
-                            (changing === concept.id ? (
-                              <ConceptForm concept={concept} topics={practice.groups.map((g) => g.name).filter(Boolean)} saving={saving} problem={problem} onSave={(words) => void reword(concept.id, words)} onCancel={stopChanging} />
-                            ) : (
-                              <p className="prc-change">
-                                <OutlineButton autoFocus={left === concept.id} onClick={() => startChanging(concept.id)} aria-label={t("practicePlayer.changeNamed", { name: concept.name })}>
-                                  {t("practicePlayer.change")}
-                                </OutlineButton>
-                                {concept.made && <span>{t("practicePlayer.makerWrote", { name: concept.made.name, detail: concept.made.detail })}</span>}
-                              </p>
-                            ))}
-                          <CiteNotes marks={marksOf(concept.cites)} names={names} onOpen={onOpenCite} />
-                          {concept.method.length > 0 && (
-                            <>
-                              <h4>{t("practicePlayer.method")}</h4>
-                              <CiteNotes marks={marksOf(concept.method)} names={names} onOpen={onOpenCite} />
-                            </>
-                          )}
-                          <h4>{t("practicePlayer.connects")}</h4>
-                          {practice.links.some((l) => l.from === concept || l.to === concept) ? <ul className="prc-links">{practice.links.filter((l) => l.from === concept || l.to === concept).map(linkRow)}</ul> : <p className="prc-quiet">{t("practicePlayer.alone")}</p>}
-                        </ConceptRow>
-                      ))}
-                    </ul>
-                  </section>
-                ))
+                <>
+                  <div className="prc-shape">
+                    <Segmented label={t("conceptMap.shownAs")} options={[{ value: "list", label: t("conceptMap.list") }, { value: "map", label: t("conceptMap.map") }]} value={shape} onChange={setShape} />
+                  </div>
+                  {shape === "map" ? (
+                    <>
+                      <ConceptMap practice={practice} levels={levels} stands={stands} open={open} onOpen={choose} />
+                      {chosen ? (
+                        <section className="prc-chosen" aria-label={chosen.name}>
+                          <ConceptRow concept={chosen} open saving={saving} level={chosen.active && <LevelMark levels={levels} stand={stands.get(chosen.id)} />} onSwitch={change && ((active) => void change({ concepts: [{ id: chosen.id, active }] }))}>
+                            {inside(chosen, choose)}
+                          </ConceptRow>
+                        </section>
+                      ) : null}
+                    </>
+                  ) : (
+                    practice.groups.map((group) => (
+                      <section key={group.name} className="prc-group" aria-label={group.name || t("practicePlayer.group")}>
+                        {group.name && <h3>{group.name}</h3>}
+                        <ul>
+                          {group.concepts.map((concept) => (
+                            <ConceptRow
+                              key={concept.id}
+                              concept={concept}
+                              open={open === concept.id}
+                              onOpen={() => choose(open === concept.id ? undefined : concept.id)}
+                              level={concept.active && <LevelMark levels={levels} stand={stands.get(concept.id)} />}
+                              saving={saving}
+                              onSwitch={change && ((active) => void change({ concepts: [{ id: concept.id, active }] }))}
+                            >
+                              {inside(concept)}
+                            </ConceptRow>
+                          ))}
+                        </ul>
+                      </section>
+                    ))
+                  )}
+                </>
               )
             ) : practice.links.length === 0 ? (
               <p className="prc-quiet">{t("practicePlayer.noLinks")}</p>
             ) : (
               <>
                 <p className="prc-quiet">{t("practicePlayer.linksAbout")}</p>
-                <ul className="prc-links">{practice.links.map(linkRow)}</ul>
+                <ul className="prc-links">{practice.links.map((link) => linkRow(link))}</ul>
               </>
             )}
           </div>
@@ -203,19 +247,44 @@ export function PracticePlayer({ output: given, sources, onOpenCite, here, about
   );
 }
 
-function ConceptRow({ concept, open, onOpen, saving, onSwitch, children }: { concept: Concept; open: boolean; onOpen: () => void; saving: boolean; onSwitch: ((active: boolean) => void) | undefined; children: ReactNode }) {
+/** A concept's level, its number in the level's colour beside its name, and where it stands past climbing. */
+function LevelMark({ levels, stand }: { levels: Practising["levels"]; stand: Stand | undefined }) {
+  if (!stand) return null;
+  const standing = standingWords(stand);
   return (
-    <li className={`prc-concept${concept.active ? "" : " off"}`}>
+    <small className="prc-lv">
+      <span className="lv-n" style={levelTint(levels, stand.level)}>
+        {stand.level}
+      </span>
+      {levelName(levels, stand.level)}
+      {standing && ` · ${standing}`}
+    </small>
+  );
+}
+
+/** One concept: its name, where it stands and what it is, and its insides while open. With no `onOpen` it stays open. */
+function ConceptRow({ concept, open, onOpen, level, saving, onSwitch, children }: { concept: Concept; open: boolean; onOpen?: () => void; level?: ReactNode; saving: boolean; onSwitch: ((active: boolean) => void) | undefined; children: ReactNode }) {
+  const Row = onOpen ? "li" : "div";
+  const says = (
+    <span>
+      <b>{concept.name}</b>
+      {!concept.active && <small>{t("practicePlayer.off")}</small>}
+      {concept.made && <small>{t("practicePlayer.changedByYou")}</small>}
+      {level}
+      <span className="prc-detail">{concept.detail}</span>
+    </span>
+  );
+  return (
+    <Row className={`prc-concept${concept.active ? "" : " off"}`}>
       <div className="prc-row">
-        <button type="button" className="prc-open" aria-expanded={open} onClick={onOpen}>
-          <Icon name={open ? "down" : "chev-r"} />
-          <span>
-            <b>{concept.name}</b>
-            {!concept.active && <small>{t("practicePlayer.off")}</small>}
-            {concept.made && <small>{t("practicePlayer.changedByYou")}</small>}
-            <span className="prc-detail">{concept.detail}</span>
-          </span>
-        </button>
+        {onOpen ? (
+          <button type="button" className="prc-open" aria-expanded={open} onClick={onOpen}>
+            <Icon name={open ? "down" : "chev-r"} />
+            {says}
+          </button>
+        ) : (
+          says
+        )}
         {onSwitch && (
           <OutlineButton disabled={saving} aria-label={t(concept.active ? "practicePlayer.turnOffNamed" : "practicePlayer.turnOnNamed", { name: concept.name })} onClick={() => onSwitch(!concept.active)}>
             {t(concept.active ? "practicePlayer.turnOff" : "practicePlayer.turnOn")}
@@ -223,7 +292,7 @@ function ConceptRow({ concept, open, onOpen, saving, onSwitch, children }: { con
         )}
       </div>
       {open && <div className="prc-more">{children}</div>}
-    </li>
+    </Row>
   );
 }
 
@@ -286,14 +355,22 @@ function ConceptForm({ concept, topics, saving, problem, onSave, onCancel }: { c
 }
 
 /** A link read as a sentence, why it is there, and the words it rests on, so the person can judge it. */
-function LinkRow({ link, marks, names, onOpenCite, saving, onHere, onSwitch }: { link: ConceptLink; marks: Array<{ cite: Cite; n: number }>; names: Map<string, string>; onOpenCite: PlayerProps["onOpenCite"]; saving: boolean; onHere: (() => void) | undefined; onSwitch: ((active: boolean) => void) | undefined }) {
+function LinkRow({ link, onGo, marks, names, onOpenCite, saving, onHere, onSwitch }: { link: ConceptLink; onGo?: (id: string) => void; marks: Array<{ cite: Cite; n: number }>; names: Map<string, string>; onOpenCite: PlayerProps["onOpenCite"]; saving: boolean; onHere: (() => void) | undefined; onSwitch: ((active: boolean) => void) | undefined }) {
   const says = `${link.from.name} ${link.label} ${link.to.name}`;
+  const end = (concept: Concept) =>
+    onGo ? (
+      <button type="button" className="prc-go" onClick={() => onGo(concept.id)}>
+        {concept.name}
+      </button>
+    ) : (
+      <b>{concept.name}</b>
+    );
   const why = !link.active ? t("practicePlayer.rejected") : !linkIsOn(link) ? t("practicePlayer.offWith", { name: (link.from.active ? link.to : link.from).name }) : undefined;
   return (
     <li className={`prc-link${linkIsOn(link) ? "" : " off"}`} onPointerDown={onHere} onFocus={onHere}>
       <div className="prc-row">
         <p>
-          <b>{link.from.name}</b> {link.label} <b>{link.to.name}</b>
+          {end(link.from)} {link.label} {end(link.to)}
           {why && <small>{why}</small>}
         </p>
         {onSwitch && (
